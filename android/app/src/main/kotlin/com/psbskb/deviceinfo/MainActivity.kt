@@ -1,4 +1,4 @@
-package com.example.device_info
+package com.psbskb.deviceinfo
 
 import io.flutter.embedding.android.FlutterActivity
 

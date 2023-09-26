@@ -23,7 +23,7 @@ class DeviceInfoApi {
       final info = await _deviceInfoPlugin.iosInfo;
 
       return '${info.name} ${info.model}';
-    }  else if (PlatformIndentify.deviceType == DeviceType.isWeb) {
+    } else if (PlatformIndentify.deviceType == DeviceType.isWeb) {
       final info = await _deviceInfoPlugin.webBrowserInfo;
 
       return '${info.browserName}';
@@ -50,7 +50,7 @@ class DeviceInfoApi {
       return info.version.sdkInt.toString();
     } else if (PlatformIndentify.deviceType == DeviceType.isIOS) {
       final info = await _deviceInfoPlugin.iosInfo;
-      return info.systemVersion!;
+      return info.systemVersion;
     } else if (PlatformIndentify.deviceType == DeviceType.isWeb) {
       final info = await _deviceInfoPlugin.webBrowserInfo;
       return info.browserName.toString();
@@ -125,7 +125,6 @@ class DeviceInfoApi {
       'supportedAbis': info.supportedAbis,
       'tags': info.tags,
       'type': info.type,
-      'androidId': info.androidId,
       'systemFeatures': info.systemFeatures,
     };
   }

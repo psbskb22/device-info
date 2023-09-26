@@ -6,7 +6,7 @@ import 'package:device_info/app/modules/home/infos/network_info_page.dart';
 import 'package:flutter/material.dart';
 
 import 'package:get/get.dart';
-import 'package:liquid_progress_indicator/liquid_progress_indicator.dart';
+import 'package:liquid_progress_indicator_v2/liquid_progress_indicator.dart';
 
 import '../controllers/home_controller.dart';
 
@@ -19,8 +19,9 @@ class HomeView extends GetView<HomeController> {
         children: [
           Container(
             padding: const EdgeInsets.all(20),
-            decoration:
-                BoxDecoration(color: Get.theme.primaryColor.withOpacity(0.3)),
+            decoration: BoxDecoration(
+              color: Get.theme.primaryColor.withOpacity(0.3),
+            ),
             child: SafeArea(
               child: AspectRatio(
                 aspectRatio: 1,
@@ -84,9 +85,12 @@ class InfoTabBar extends StatelessWidget {
         appBar: AppBar(
           backgroundColor: Get.theme.primaryColor.withOpacity(0.3),
           elevation: 0,
-          toolbarHeight: 0,
+          toolbarHeight: 32,
           leading: Container(),
           bottom: const TabBar(
+            indicatorWeight: 6,
+            padding: EdgeInsets.only(bottom: 16),
+            indicatorPadding: EdgeInsets.only(left: 32, right: 32),
             tabs: <Widget>[
               Tab(
                 icon: Icon(Icons.settings_applications),
