@@ -92,4 +92,43 @@ void main() {
       expect(find.text('Discharging'), findsOneWidget);
     });
   });
+
+  group('BatteryHeader', () {
+    testWidgets('fits a landscape desktop window and leaves room for tabs', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1280, 720);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      // Full and plugged in: the platform leaves isCharging out.
+      final store = BatteryStore(
+        read: () async => const BatteryReading(level: 100),
+      );
+      await store.refresh();
+
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: Column(
+            children: [
+              BatteryHeader(store: store),
+              const Expanded(child: SizedBox.expand()),
+            ],
+          ),
+        ),
+      ));
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(tester.takeException(), isNull);
+      expect(
+        tester.getSize(find.byType(BatteryHeader)).height,
+        lessThanOrEqualTo(720 * 0.45 + 40),
+      );
+      expect(find.text('100%'), findsOneWidget);
+      expect(find.text('Charging'), findsNothing);
+      expect(find.text('Discharging'), findsNothing);
+
+      await tester.pumpWidget(const SizedBox());
+      store.dispose();
+    });
+  });
 }

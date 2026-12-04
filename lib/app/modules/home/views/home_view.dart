@@ -14,28 +14,48 @@ class HomeView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final battery = JustDi.get<BatteryStore>();
     return Scaffold(
       body: Column(
         children: [
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: Theme.of(context).primaryColor.withValues(alpha: 0.3),
+          BatteryHeader(store: JustDi.get<BatteryStore>()),
+          const Expanded(child: InfoTabBar()),
+        ],
+      ),
+    );
+  }
+}
+
+/// The tinted band at the top of the home screen holding the [BatteryGauge].
+class BatteryHeader extends StatelessWidget {
+  const BatteryHeader({super.key, required this.store});
+
+  final BatteryStore store;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Theme.of(context).primaryColor.withValues(alpha: 0.3),
+      ),
+      child: SafeArea(
+        child: Center(
+          // A square as wide as a desktop or browser window would be taller
+          // than the window, so it is also capped by the height.
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(context).height * 0.45,
             ),
-            child: SafeArea(
-              child: AspectRatio(
-                aspectRatio: 1,
-                child: SignalBuilder<BatteryReading?>(
-                  signal: battery.reading,
-                  builder: (context, reading, _) =>
-                      BatteryGauge(reading: reading),
-                ),
+            child: AspectRatio(
+              aspectRatio: 1,
+              child: SignalBuilder<BatteryReading?>(
+                signal: store.reading,
+                builder: (context, reading, _) =>
+                    BatteryGauge(reading: reading),
               ),
             ),
           ),
-          const Expanded(child: InfoTabBar()),
-        ],
+        ),
       ),
     );
   }

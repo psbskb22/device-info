@@ -1,8 +1,42 @@
 #include "flutter_window.h"
 
+#include <flutter/standard_method_codec.h>
+
 #include <optional>
 
 #include "flutter/generated_plugin_registrant.h"
+
+namespace {
+
+// Windows reports the charge level and whether it is charging. Health,
+// voltage and remaining charge need the battery driver's IOCTLs, so they stay
+// null. Returns nothing on PCs without a battery.
+std::optional<flutter::EncodableMap> ReadBatteryInfo() {
+  constexpr BYTE kCharging = 8;
+  constexpr BYTE kNoSystemBattery = 128;
+  constexpr BYTE kUnknownStatus = 255;
+  constexpr BYTE kOffline = 0;  // ACLineStatus: running on the battery.
+
+  SYSTEM_POWER_STATUS status;
+  if (!GetSystemPowerStatus(&status) || status.BatteryFlag == kUnknownStatus ||
+      (status.BatteryFlag & kNoSystemBattery) != 0 ||
+      status.BatteryLifePercent > 100) {
+    return std::nullopt;
+  }
+  flutter::EncodableMap info{
+      {flutter::EncodableValue("level"),
+       flutter::EncodableValue(static_cast<int32_t>(status.BatteryLifePercent))},
+  };
+  // Left out when on AC power but not charging, such as when full.
+  if ((status.BatteryFlag & kCharging) != 0) {
+    info[flutter::EncodableValue("isCharging")] = flutter::EncodableValue(true);
+  } else if (status.ACLineStatus == kOffline) {
+    info[flutter::EncodableValue("isCharging")] = flutter::EncodableValue(false);
+  }
+  return info;
+}
+
+}  // namespace
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
@@ -25,6 +59,28 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
+
+  battery_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(),
+          "com.psbskb.deviceinfo/battery",
+          &flutter::StandardMethodCodec::GetInstance());
+  battery_channel_->SetMethodCallHandler(
+      [](const flutter::MethodCall<flutter::EncodableValue>& call,
+         std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+             result) {
+        if (call.method_name() != "getBatteryInfo") {
+          result->NotImplemented();
+          return;
+        }
+        std::optional<flutter::EncodableMap> info = ReadBatteryInfo();
+        if (info) {
+          result->Success(flutter::EncodableValue(*info));
+        } else {
+          result->Success();
+        }
+      });
+
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -40,6 +96,7 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  battery_channel_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }

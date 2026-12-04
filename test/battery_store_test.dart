@@ -1,4 +1,6 @@
+import 'package:device_info/app/modules/home/stores/battery_reader_native.dart';
 import 'package:device_info/app/modules/home/stores/battery_store.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _full = BatteryReading(
@@ -31,16 +33,46 @@ void main() {
   });
 
   test('fromChannel keeps values the device does not report as null', () {
+    // iOS and Windows send only these two keys.
     final reading = BatteryReading.fromChannel({
       'level': 12,
-      'health': 'unknown',
-      'voltageMv': null,
       'isCharging': false,
-      'chargeCounterUah': null,
     });
-    expect(reading.voltageMv, isNull);
-    expect(reading.chargeMah, isNull);
-    expect(reading.level, 12);
+    expect(reading, const BatteryReading(level: 12, isCharging: false));
+  });
+
+  test('fromChannel gives no reading without a level', () {
+    expect(BatteryReading.fromChannel({'isCharging': true}), isNull);
+  });
+
+  group('readDeviceBattery (native)', () {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    tearDown(() => messenger.setMockMethodCallHandler(batteryChannel, null));
+
+    test('asks the battery channel for getBatteryInfo', () async {
+      MethodCall? asked;
+      messenger.setMockMethodCallHandler(batteryChannel, (call) async {
+        asked = call;
+        return {'level': 64, 'isCharging': true, 'voltageMv': 4010};
+      });
+      final reading = await readDeviceBattery();
+      expect(asked?.method, 'getBatteryInfo');
+      expect(
+        reading,
+        const BatteryReading(level: 64, isCharging: true, voltageMv: 4010),
+      );
+    });
+
+    test('a device without a battery answers null', () async {
+      messenger.setMockMethodCallHandler(batteryChannel, (_) async => null);
+      expect(await readDeviceBattery(), isNull);
+    });
+
+    test('a platform without a handler gives null', () async {
+      expect(await readDeviceBattery(), isNull);
+    });
   });
 
   test('refresh publishes what the reader returns', () async {

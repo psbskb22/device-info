@@ -52,7 +52,12 @@ class MainActivity : FlutterActivity() {
             "level" to if (level >= 0 && scale > 0) level * 100 / scale else null,
             "health" to healthName(health),
             "voltageMv" to voltage.takeIf { it > 0 },
-            "isCharging" to (status == BatteryManager.BATTERY_STATUS_CHARGING),
+            // Null when plugged in but not charging, such as when full.
+            "isCharging" to when (status) {
+                BatteryManager.BATTERY_STATUS_CHARGING -> true
+                BatteryManager.BATTERY_STATUS_DISCHARGING -> false
+                else -> null
+            },
             "chargeCounterUah" to chargeCounter.takeIf { it > 0 },
         )
     }
