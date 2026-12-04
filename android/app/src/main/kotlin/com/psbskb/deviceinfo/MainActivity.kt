@@ -1,15 +1,46 @@
 package com.psbskb.deviceinfo
 
+import android.Manifest
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.location.LocationManager
+import android.net.Uri
 import android.os.BatteryManager
+import android.os.Build
+import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    /** The Dart call waiting for the answer to the location permission dialog. */
+    private var pendingWifiRequest: MethodChannel.Result? = null
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // See lib/api/wifi_access.dart.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, WIFI_ACCESS_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "status" -> result.success(wifiAccess(afterRequest = false))
+                    "request" -> requestWifiAccess(result)
+                    "openAppSettings" -> {
+                        startActivity(
+                            Intent(
+                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.fromParts("package", packageName, null),
+                            ),
+                        )
+                        result.success(null)
+                    }
+                    "openLocationSettings" -> {
+                        startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, BATTERY_CHANNEL)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -72,7 +103,67 @@ class MainActivity : FlutterActivity() {
         else -> "unknown"
     }
 
+    /**
+     * Whether Android will give this app the Wi-Fi name and BSSID: it needs
+     * precise location access, and location turned on. One of "granted",
+     * "locationOff", "approximate", "denied" or "permanentlyDenied".
+     *
+     * "permanentlyDenied" is only known straight after a request: before the
+     * first one, Android cannot tell it apart from "denied".
+     */
+    private fun wifiAccess(afterRequest: Boolean): String = when {
+        isGranted(Manifest.permission.ACCESS_FINE_LOCATION) ->
+            if (isLocationOn()) "granted" else "locationOff"
+        isGranted(Manifest.permission.ACCESS_COARSE_LOCATION) -> "approximate"
+        afterRequest &&
+            !shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION) ->
+            "permanentlyDenied"
+        else -> "denied"
+    }
+
+    private fun requestWifiAccess(result: MethodChannel.Result) {
+        if (pendingWifiRequest != null) {
+            result.error("BUSY", "A location permission request is already open.", null)
+            return
+        }
+        pendingWifiRequest = result
+        // Android 12+ asks for both, and lets the person pick approximate.
+        requestPermissions(
+            arrayOf(
+                Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.ACCESS_COARSE_LOCATION,
+            ),
+            WIFI_ACCESS_REQUEST,
+        )
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != WIFI_ACCESS_REQUEST) return
+        pendingWifiRequest?.success(wifiAccess(afterRequest = true))
+        pendingWifiRequest = null
+    }
+
+    private fun isGranted(permission: String) =
+        checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+
+    private fun isLocationOn(): Boolean {
+        val manager = getSystemService(LOCATION_SERVICE) as LocationManager
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            manager.isLocationEnabled
+        } else {
+            manager.isProviderEnabled(LocationManager.GPS_PROVIDER) ||
+                manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+        }
+    }
+
     private companion object {
         const val BATTERY_CHANNEL = "com.psbskb.deviceinfo/battery"
+        const val WIFI_ACCESS_CHANNEL = "com.psbskb.deviceinfo/wifi_access"
+        const val WIFI_ACCESS_REQUEST = 4201
     }
 }

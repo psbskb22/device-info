@@ -1,6 +1,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- The app looks up the public IP address (api.ipify.org). -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Android only gives apps the Wi-Fi name and BSSID with precise
+         location access. The app asks for it on the network tab and never
+         reads the location itself. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+    <!-- Keep the app installable on devices without GPS. -->
+    <uses-feature android:name="android.hardware.location.gps" android:required="false"/>
     <application
         android:label="Device Info"
         android:name="${applicationName}"

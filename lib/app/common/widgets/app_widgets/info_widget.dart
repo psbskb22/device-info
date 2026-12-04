@@ -8,7 +8,10 @@ import 'package:material_ui/material_ui.dart';
 class InfoWidget extends StatelessWidget {
   final Map<String, Object?> map;
 
-  const InfoWidget({super.key, required this.map});
+  /// Scrolls with the list, above the first row.
+  final Widget? header;
+
+  const InfoWidget({super.key, required this.map, this.header});
 
   @override
   Widget build(BuildContext context) => map.isEmpty
@@ -23,6 +26,7 @@ class InfoWidget extends StatelessWidget {
                   vertical: 5.0,
                 ),
                 children: [
+                  ?header,
                   for (final MapEntry(:key, :value) in map.entries)
                     Container(
                       decoration: BoxDecoration(
