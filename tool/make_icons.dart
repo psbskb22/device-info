@@ -1,101 +1,73 @@
 // Draws the app's icon and writes it for every platform:
 //
 //   flutter test tool/make_icons.dart
+//
+// A chip with an "i" on it, on mint.
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
 
 import 'icons/icon_files.dart';
 
-/// The app's green (its theme's seed colour in the middle), light to deep.
-const _greens = [Color(0xFFC2F7B4), Color(0xFF8AE88E), Color(0xFF3DBB6C)];
-const _deepGreen = Color(0xFF1E8A4C);
-const _screen = Color(0xFFEAFBEA);
-const _rows = Color(0xFFB5E3BC);
+const _mint = [Color(0xFFE9FCEF), Color(0xFFAEE9C2)];
+const _pins = Color(0xFF8FA39A);
+const _body = Color(0xFF1E2B24);
+const _die = Color(0xFF2DBE6C);
+const _marker = Color(0xFF56665D);
+const _white = Color(0xFFFFFFFF);
 
-/// Where the phone and its parts are, for a square [size] across with the
-/// phone [scale] of it tall.
-final class _Phone {
-  _Phone(double size, double scale) {
-    final height = size * scale;
-    final width = height * 0.58;
-    body = RRect.fromRectAndRadius(
-      Rect.fromCenter(
-        center: Offset(size / 2, size / 2),
-        width: width,
-        height: height,
-      ),
-      Radius.circular(width * 0.2),
-    );
-    final inset = width * 0.075;
-    screen = RRect.fromRectAndRadius(
-      Rect.fromLTRB(
-        body.left + inset,
-        body.top + inset,
-        body.right - inset,
-        body.bottom - inset,
-      ),
-      Radius.circular(width * 0.13),
-    );
-    island = RRect.fromRectAndRadius(
-      Rect.fromCenter(
-        center: Offset(size / 2, screen.top + height * 0.05),
-        width: width * 0.26,
-        height: height * 0.038,
-      ),
-      Radius.circular(height),
-    );
-    badge = Offset(size / 2, screen.top + screen.height * 0.4);
-    badgeRadius = width * 0.29;
-    rows = [
-      for (final (i, length) in const [0.56, 0.4].indexed)
-        RRect.fromRectAndRadius(
-          Rect.fromCenter(
-            center: Offset(
-              size / 2,
-              badge.dy + badgeRadius + height * (0.1 + i * 0.075),
-            ),
-            width: width * length,
-            height: height * 0.036,
-          ),
-          Radius.circular(height),
-        ),
-    ];
-    this.height = height;
-  }
+/// The chip, in a square [size] across, [scale] of it wide: in colour, or
+/// [white] with its middle see-through but for the "i".
+void _chip(Canvas canvas, double size, double scale, {bool white = false}) {
+  canvas
+    ..saveLayer(Offset.zero & Size.square(size), Paint())
+    ..translate(size / 2, size / 2)
+    ..scale(size * scale);
 
-  late final RRect body, screen, island;
-  late final Offset badge;
-  late final double badgeRadius, height;
-  late final List<RRect> rows;
-
-  /// The "i" in the badge.
-  Path get info {
-    final r = badgeRadius;
-    return Path()
-      ..addOval(
-        Rect.fromCircle(
-          center: badge.translate(0, -r * 0.43),
-          radius: r * 0.15,
+  // Four pins on each side, drawn turning round the chip.
+  final pin = Paint()..color = white ? _white : _pins;
+  for (var side = 0; side < 4; side++) {
+    for (final t in const [-0.18, -0.06, 0.06, 0.18]) {
+      canvas.drawRRect(
+        RRect.fromLTRBR(
+          t - 0.03,
+          -0.41,
+          t + 0.03,
+          -0.28,
+          const Radius.circular(0.022),
         ),
-      )
-      ..addRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTRB(
-            badge.dx - r * 0.13,
-            badge.dy - r * 0.16,
-            badge.dx + r * 0.13,
-            badge.dy + r * 0.56,
-          ),
-          Radius.circular(r * 0.13),
-        ),
+        pin,
       );
+    }
+    canvas.rotate(math.pi / 2);
   }
 
-  /// Whether it is drawn big enough for the lines of information under the
-  /// badge to read as lines.
-  bool get showsRows => height >= 40;
+  canvas
+    ..drawRRect(
+      RRect.fromLTRBR(-0.3, -0.3, 0.3, 0.3, const Radius.circular(0.08)),
+      Paint()..color = white ? _white : _body,
+    )
+    ..drawRRect(
+      RRect.fromLTRBR(-0.17, -0.17, 0.17, 0.17, const Radius.circular(0.045)),
+      white ? (Paint()..blendMode = BlendMode.clear) : (Paint()..color = _die),
+    )
+    // The "i".
+    ..drawCircle(const Offset(0, -0.085), 0.032, Paint()..color = _white)
+    ..drawRRect(
+      RRect.fromLTRBR(-0.027, -0.035, 0.027, 0.1, const Radius.circular(0.027)),
+      Paint()..color = _white,
+    );
+  if (!white) {
+    // The dot marking a chip's first pin.
+    canvas.drawCircle(
+      const Offset(-0.225, -0.225),
+      0.022,
+      Paint()..color = _marker,
+    );
+  }
+  canvas.restore();
 }
 
 void main() {
@@ -104,51 +76,11 @@ void main() {
   test('draws the app icon', () async {
     await writeIcons(
       AppIcon(
-        background: (canvas, size) => fillGradient(canvas, size, _greens),
-        foreground: (canvas, size, scale) {
-          final phone = _Phone(size, scale);
-          canvas
-            ..drawRRect(
-              phone.body.shift(Offset(0, phone.height * 0.03)),
-              Paint()
-                ..color = const Color(0x40135E33)
-                ..maskFilter = MaskFilter.blur(
-                  BlurStyle.normal,
-                  phone.height * 0.035,
-                ),
-            )
-            ..drawRRect(phone.body, Paint()..color = const Color(0xFFFFFFFF))
-            ..drawRRect(phone.screen, Paint()..color = _screen)
-            ..drawRRect(phone.island, Paint()..color = const Color(0xFF1C2A21))
-            ..drawCircle(
-              phone.badge,
-              phone.badgeRadius,
-              Paint()..color = _deepGreen,
-            )
-            ..drawPath(phone.info, Paint()..color = const Color(0xFFFFFFFF));
-          if (phone.showsRows) {
-            for (final row in phone.rows) {
-              canvas.drawRRect(row, Paint()..color = _rows);
-            }
-          }
-        },
-        monochrome: (canvas, size, scale) {
-          // The phone's outline, and the badge with its "i" cut out of it.
-          final phone = _Phone(size, scale);
-          final white = Paint()..color = const Color(0xFFFFFFFF);
-          final clear = Paint()..blendMode = BlendMode.clear;
-          canvas
-            ..saveLayer(Offset.zero & Size.square(size), Paint())
-            ..drawRRect(phone.body, white)
-            ..drawRRect(phone.screen, clear)
-            ..drawRRect(phone.island, white)
-            ..drawCircle(phone.badge, phone.badgeRadius, white)
-            ..drawPath(phone.info, clear);
-          for (final row in phone.rows) {
-            canvas.drawRRect(row, white);
-          }
-          canvas.restore();
-        },
+        background: (canvas, size) => fillGradient(canvas, size, _mint),
+        foreground: _chip,
+        monochrome: (canvas, size, scale) =>
+            _chip(canvas, size, scale, white: true),
+        scale: 0.8,
       ),
       root: Directory.current,
     );
