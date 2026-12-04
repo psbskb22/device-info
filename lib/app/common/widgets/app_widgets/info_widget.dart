@@ -1,31 +1,30 @@
-import 'package:flutter/material.dart';
-import 'package:get/get.dart';
+import 'package:material_ui/material_ui.dart';
 
+/// A list of `key: value` cards. Shows a spinner while [map] is empty, and
+/// skips entries whose key or value is an empty string (used as spacers).
 class InfoWidget extends StatelessWidget {
   final Map<String, dynamic> map;
 
-  const InfoWidget({
-    Key? key,
-    required this.map,
-  }) : super(key: key);
+  const InfoWidget({super.key, required this.map});
 
   @override
   Widget build(BuildContext context) => map.isEmpty
       ? const Center(child: CircularProgressIndicator())
       : Column(
           children: [
-            SizedBox(height: 10),
+            const SizedBox(height: 10),
             Expanded(
               child: ListView(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 8.0, vertical: 5.0),
-                children: map.keys.map(
-                  (key) {
-                    final value = map[key];
-                    if (key != "" && value != "") {
-                      return Container(
+                children: [
+                  for (final MapEntry(:key, :value) in map.entries)
+                    if (key != '' && value != '')
+                      Container(
                         decoration: BoxDecoration(
-                          color: Get.theme.primaryColor.withOpacity(0.2),
+                          color: Theme.of(context)
+                              .primaryColor
+                              .withValues(alpha: 0.2),
                           borderRadius: BorderRadius.circular(20),
                         ),
                         padding: const EdgeInsets.symmetric(
@@ -35,7 +34,7 @@ class InfoWidget extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: <Widget>[
                             Text(
-                              "${key}:",
+                              '$key:',
                               style: const TextStyle(
                                   fontWeight: FontWeight.bold, fontSize: 17),
                             ),
@@ -50,11 +49,8 @@ class InfoWidget extends StatelessWidget {
                             ),
                           ],
                         ),
-                      );
-                    }
-                    return Container();
-                  },
-                ).toList(),
+                      ),
+                ],
               ),
             ),
           ],

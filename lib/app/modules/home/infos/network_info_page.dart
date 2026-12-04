@@ -1,12 +1,12 @@
 import 'package:device_info/api/network_info_api.dart';
 import 'package:device_info/app/common/widgets/app_widgets/info_widget.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class NetworkInfoPage extends StatefulWidget {
-  const NetworkInfoPage({Key? key}) : super(key: key);
+  const NetworkInfoPage({super.key});
 
   @override
-  _NetworkInfoPageState createState() => _NetworkInfoPageState();
+  State<NetworkInfoPage> createState() => _NetworkInfoPageState();
 }
 
 class _NetworkInfoPageState extends State<NetworkInfoPage> {
@@ -18,7 +18,7 @@ class _NetworkInfoPageState extends State<NetworkInfoPage> {
     init();
   }
 
-  Future init() async {
+  Future<void> init() async {
     final networkInfo = await NetworkInfoApi.getNetworkInfo();
 
     if (!mounted) return;

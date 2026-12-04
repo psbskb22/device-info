@@ -1,5 +1,5 @@
 import 'dart:io';
-import 'dart:ui';
+import 'dart:ui' show PlatformDispatcher;
 
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/services.dart';
@@ -11,8 +11,10 @@ class DeviceInfoApi {
 
   static Future<String> getOperatingSystem() async => Platform.operatingSystem;
 
-  static Future<String> getScreenResolution() async =>
-      '${window.physicalSize.width} X ${window.physicalSize.height}';
+  static Future<String> getScreenResolution() async {
+    final size = PlatformDispatcher.instance.views.first.physicalSize;
+    return '${size.width} X ${size.height}';
+  }
 
   static Future<String> getDeviceInfo() async {
     if (PlatformIndentify.deviceType == DeviceType.isAndroid) {
@@ -56,7 +58,7 @@ class DeviceInfoApi {
       return info.browserName.toString();
     } else if (PlatformIndentify.deviceType == DeviceType.isWindows) {
       final info = await _deviceInfoPlugin.windowsInfo;
-      return info.numberOfCores.toString() + ' Cores';
+      return '${info.numberOfCores} Cores';
     } else if (PlatformIndentify.deviceType == DeviceType.isMacOS) {
       final info = await _deviceInfoPlugin.macOsInfo;
       return info.kernelVersion;

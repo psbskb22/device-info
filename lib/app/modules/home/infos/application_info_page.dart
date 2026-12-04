@@ -3,13 +3,13 @@ import 'package:device_info/api/ip_info_api.dart';
 import 'package:device_info/api/package_info_api.dart';
 import 'package:device_info/api/platform_indentify.dart';
 import 'package:device_info/app/common/widgets/app_widgets/info_widget.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class ApplicationInfoPage extends StatefulWidget {
-  const ApplicationInfoPage({Key? key}) : super(key: key);
+  const ApplicationInfoPage({super.key});
 
   @override
-  _ApplicationInfoPageState createState() => _ApplicationInfoPageState();
+  State<ApplicationInfoPage> createState() => _ApplicationInfoPageState();
 }
 
 class _ApplicationInfoPageState extends State<ApplicationInfoPage> {
@@ -22,7 +22,7 @@ class _ApplicationInfoPageState extends State<ApplicationInfoPage> {
     init();
   }
 
-  Future init() async {
+  Future<void> init() async {
     final packageName = await PackageInfoApi.getPackageName();
     final appVersion = await PackageInfoApi.getAppVersion();
     final ipAddress = await IpInfoApi.getIPAddress();

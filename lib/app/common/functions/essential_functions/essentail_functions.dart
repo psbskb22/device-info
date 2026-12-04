@@ -1,12 +1,13 @@
+import 'package:flutter/foundation.dart' show debugPrint;
+
 void printWrapped(String text) {
   final pattern = RegExp('.{1,800}'); // 800 is the size of each chunk
-  pattern.allMatches(text).forEach((match) => print(match.group(0)));
+  pattern.allMatches(text).forEach((match) => debugPrint(match.group(0)));
 }
 
 List<String> splitString(String string, int subDivision) {
   List<String> stringList = [];
   int n = string.length;
-  print(n);
   int division = n ~/ subDivision;
   for (int i = 1; i <= subDivision; i++) {
     i == subDivision

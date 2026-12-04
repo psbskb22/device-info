@@ -1,11 +1,11 @@
 {
-    "name": "device_info",
-    "short_name": "device_info",
+    "name": "Device Info",
+    "short_name": "Device Info",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "description": "Shows all the information about your device in one place.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

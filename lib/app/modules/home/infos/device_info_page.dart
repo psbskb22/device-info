@@ -1,13 +1,13 @@
 import 'package:device_info/api/device_info_api.dart';
 import 'package:device_info/app/common/widgets/app_widgets/info_widget.dart';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class DeviceInfoPage extends StatefulWidget {
-  const DeviceInfoPage({Key? key}) : super(key: key);
+  const DeviceInfoPage({super.key});
 
   @override
-  _DeviceInfoPageState createState() => _DeviceInfoPageState();
+  State<DeviceInfoPage> createState() => _DeviceInfoPageState();
 }
 
 class _DeviceInfoPageState extends State<DeviceInfoPage> {
@@ -19,7 +19,7 @@ class _DeviceInfoPageState extends State<DeviceInfoPage> {
     init();
   }
 
-  Future init() async {
+  Future<void> init() async {
     final deviceInfo = await DeviceInfoApi.getInfo();
 
     if (!mounted) return;

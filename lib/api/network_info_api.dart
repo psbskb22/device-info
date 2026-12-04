@@ -7,15 +7,9 @@ import 'package:flutter/services.dart';
 import 'package:network_info_plus/network_info_plus.dart';
 
 class NetworkInfoApi {
-  void enablePlatformOverrideForDesktop() {
-    if (!kIsWeb && (Platform.isWindows || Platform.isLinux)) {
-      debugDefaultTargetPlatformOverride = TargetPlatform.fuchsia;
-    }
-  }
-
   static Future<Map<String, dynamic>> getNetworkInfo() async {
-    String _connectionStatus = 'Unknown';
-    final NetworkInfo _networkInfo = NetworkInfo();
+    const connectionStatus = 'Unknown';
+    final networkInfo = NetworkInfo();
 
     String? wifiName,
         wifiBSSID,
@@ -27,20 +21,11 @@ class NetworkInfoApi {
 
     try {
       if (!kIsWeb && Platform.isIOS) {
-        var status = await _networkInfo.getLocationServiceAuthorization();
-        if (status == LocationAuthorizationStatus.notDetermined) {
-          status = await _networkInfo.requestLocationServiceAuthorization();
-        }
-        if (status == LocationAuthorizationStatus.authorizedAlways ||
-            status == LocationAuthorizationStatus.authorizedWhenInUse) {
-          wifiName = await _networkInfo.getWifiName();
-        } else {
-          wifiName = await _networkInfo.getWifiName();
-        }
+        wifiName = (await networkInfo.getWifiName()) ?? 'Not Supported';
       } else if (kIsWeb) {
         wifiName = 'Not Supported';
       } else {
-        wifiName = await _networkInfo.getWifiName();
+        wifiName = await networkInfo.getWifiName();
       }
     } on PlatformException catch (e) {
       developer.log('Failed to get Wifi Name', error: e);
@@ -49,20 +34,11 @@ class NetworkInfoApi {
 
     try {
       if (!kIsWeb && Platform.isIOS) {
-        var status = await _networkInfo.getLocationServiceAuthorization();
-        if (status == LocationAuthorizationStatus.notDetermined) {
-          status = await _networkInfo.requestLocationServiceAuthorization();
-        }
-        if (status == LocationAuthorizationStatus.authorizedAlways ||
-            status == LocationAuthorizationStatus.authorizedWhenInUse) {
-          wifiBSSID = await _networkInfo.getWifiBSSID();
-        } else {
-          wifiBSSID = await _networkInfo.getWifiBSSID();
-        }
+        wifiBSSID = (await networkInfo.getWifiBSSID()) ?? 'Not Supported';
       } else if (kIsWeb) {
         wifiBSSID = 'Not Supported';
       } else {
-        wifiBSSID = await _networkInfo.getWifiBSSID();
+        wifiBSSID = await networkInfo.getWifiBSSID();
       }
     } on PlatformException catch (e) {
       developer.log('Failed to get Wifi BSSID', error: e);
@@ -73,7 +49,7 @@ class NetworkInfoApi {
       if (kIsWeb) {
         wifiIPv4 = 'Not Supported';
       } else {
-        wifiIPv4 = await _networkInfo.getWifiIP();
+        wifiIPv4 = await networkInfo.getWifiIP();
       }
     } on PlatformException catch (e) {
       developer.log('Failed to get Wifi IPv4', error: e);
@@ -84,7 +60,7 @@ class NetworkInfoApi {
       if (kIsWeb) {
         wifiIPv6 = 'Not Supported';
       } else {
-        wifiIPv6 = await _networkInfo.getWifiIPv6();
+        wifiIPv6 = await networkInfo.getWifiIPv6();
       }
     } on PlatformException catch (e) {
       developer.log('Failed to get Wifi IPv6', error: e);
@@ -95,18 +71,18 @@ class NetworkInfoApi {
       if (kIsWeb) {
         wifiSubmask = 'Not Supported';
       } else {
-        wifiSubmask = await _networkInfo.getWifiSubmask();
+        wifiSubmask = await networkInfo.getWifiSubmask();
       }
     } on PlatformException catch (e) {
-      developer.log('Failed to get Wifi submask address', error: e);
-      wifiSubmask = 'Failed to get Wifi submask address';
+      developer.log('Failed to get Wifi submask', error: e);
+      wifiSubmask = 'Failed to get Wifi submask';
     }
 
     try {
       if (kIsWeb) {
         wifiBroadcast = 'Not Supported';
       } else {
-        wifiBroadcast = await _networkInfo.getWifiBroadcast();
+        wifiBroadcast = await networkInfo.getWifiBroadcast();
       }
     } on PlatformException catch (e) {
       developer.log('Failed to get Wifi broadcast', error: e);
@@ -117,26 +93,15 @@ class NetworkInfoApi {
       if (kIsWeb) {
         wifiGatewayIP = 'Not Supported';
       } else {
-        wifiGatewayIP = await _networkInfo.getWifiGatewayIP();
+        wifiGatewayIP = await networkInfo.getWifiGatewayIP();
       }
     } on PlatformException catch (e) {
       developer.log('Failed to get Wifi gateway address', error: e);
       wifiGatewayIP = 'Failed to get Wifi gateway address';
     }
 
-    try {
-      if (kIsWeb) {
-        wifiSubmask = 'Not Supported';
-      } else {
-        wifiSubmask = await _networkInfo.getWifiSubmask();
-      }
-    } on PlatformException catch (e) {
-      developer.log('Failed to get Wifi submask', error: e);
-      wifiSubmask = 'Failed to get Wifi submask';
-    }
-
     return {
-      'connectionStatus': _connectionStatus,
+      'connectionStatus': connectionStatus,
       'wifiName': wifiName,
       'wifiBSSID': wifiBSSID,
       'wifiIPv4': wifiIPv4,
