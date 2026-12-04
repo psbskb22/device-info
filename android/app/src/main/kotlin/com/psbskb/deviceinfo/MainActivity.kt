@@ -5,6 +5,8 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.location.LocationManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
@@ -19,6 +21,14 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // See lib/app/modules/home/stores/connection_reader_native.dart.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CONNECTION_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "getConnection" -> result.success(readConnection())
+                    else -> result.notImplemented()
+                }
+            }
         // See lib/api/wifi_access.dart.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, WIFI_ACCESS_CHANNEL)
             .setMethodCallHandler { call, result ->
@@ -104,6 +114,24 @@ class MainActivity : FlutterActivity() {
     }
 
     /**
+     * The transports of the network apps use by default, such as
+     * ["wifi"] or ["wifi", "vpn"]; empty when offline.
+     */
+    private fun readConnection(): List<String> {
+        val manager = getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
+        val capabilities = manager.getNetworkCapabilities(manager.activeNetwork)
+            ?: return emptyList()
+        val types = buildList {
+            if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) add("wifi")
+            if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) add("mobile")
+            if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) add("ethernet")
+            if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) add("vpn")
+            if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_BLUETOOTH)) add("bluetooth")
+        }
+        return types.ifEmpty { listOf("other") }
+    }
+
+    /**
      * Whether Android will give this app the Wi-Fi name and BSSID: it needs
      * precise location access, and location turned on. One of "granted",
      * "locationOff", "approximate", "denied" or "permanentlyDenied".
@@ -163,6 +191,7 @@ class MainActivity : FlutterActivity() {
 
     private companion object {
         const val BATTERY_CHANNEL = "com.psbskb.deviceinfo/battery"
+        const val CONNECTION_CHANNEL = "com.psbskb.deviceinfo/connection"
         const val WIFI_ACCESS_CHANNEL = "com.psbskb.deviceinfo/wifi_access"
         const val WIFI_ACCESS_REQUEST = 4201
     }

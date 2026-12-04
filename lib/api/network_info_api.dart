@@ -21,7 +21,6 @@ class NetworkInfoApi {
     final bssid = await _read('Wi-Fi BSSID', info.getWifiBSSID);
 
     return {
-      'Connection status': 'Unknown',
       'Wi-Fi name':
           unquote(await _read('Wi-Fi name', info.getWifiName)) ?? fallback,
       'Wi-Fi BSSID': (bssid == _hiddenBssid ? null : bssid) ?? fallback,

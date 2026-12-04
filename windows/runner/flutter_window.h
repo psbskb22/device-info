@@ -35,6 +35,11 @@ class FlutterWindow : public Win32Window {
   // battery_reader_native.dart.
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       battery_channel_;
+
+  // Answers getConnection for lib/app/modules/home/stores/
+  // connection_reader_native.dart.
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
+      connection_channel_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

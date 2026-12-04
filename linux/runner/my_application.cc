@@ -8,6 +8,7 @@ struct _MyApplication {
   GtkApplication parent_instance;
   char** dart_entrypoint_arguments;
   FlMethodChannel* battery_channel;
+  FlMethodChannel* connection_channel;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
@@ -98,6 +99,97 @@ static void battery_method_call_cb(FlMethodChannel* channel,
   }
 }
 
+// The interface of the first default route in a /proc/net route table, or
+// nullptr. |iface_column| and |is_default| fit the IPv4 or IPv6 table.
+static gchar* default_route_interface(const gchar* table, guint iface_column,
+                                      gboolean (*is_default)(gchar**)) {
+  g_autofree gchar* contents = nullptr;
+  if (!g_file_get_contents(table, &contents, nullptr, nullptr)) {
+    return nullptr;
+  }
+  g_auto(GStrv) lines = g_strsplit(contents, "\n", -1);
+  for (gchar** line = lines; *line != nullptr; line++) {
+    g_auto(GStrv) fields = g_strsplit_set(g_strstrip(*line), " \t", -1);
+    // Drop the empty fields that runs of spaces leave.
+    g_autoptr(GPtrArray) columns = g_ptr_array_new();
+    for (gchar** field = fields; *field != nullptr; field++) {
+      if (**field != '\0') g_ptr_array_add(columns, *field);
+    }
+    g_ptr_array_add(columns, nullptr);
+    gchar** row = reinterpret_cast<gchar**>(columns->pdata);
+    if (columns->len > iface_column + 1 && is_default(row)) {
+      return g_strdup(row[iface_column]);
+    }
+  }
+  return nullptr;
+}
+
+// /proc/net/route: Iface Destination Gateway ...; the default route goes to
+// 00000000.
+static gboolean is_ipv4_default(gchar** row) {
+  return g_strcmp0(row[1], "00000000") == 0;
+}
+
+// /proc/net/ipv6_route: destination, prefix length, ..., then the interface
+// last; the default route is ::/0.
+static gboolean is_ipv6_default(gchar** row) {
+  return g_strcmp0(row[0], "00000000000000000000000000000000") == 0 &&
+         g_strcmp0(row[1], "00") == 0 && g_strcmp0(row[9], "lo") != 0;
+}
+
+// The kinds of network the default route goes through, such as ["wifi"], as
+// lib/app/modules/home/stores/connection.dart names them. Empty when there
+// is no default route.
+static FlValue* read_connection() {
+  FlValue* types = fl_value_new_list();
+  g_autofree gchar* iface =
+      default_route_interface("/proc/net/route", 0, is_ipv4_default);
+  if (iface == nullptr) {
+    iface = default_route_interface("/proc/net/ipv6_route", 9,
+                                    is_ipv6_default);
+  }
+  if (iface == nullptr) return types;
+
+  g_autofree gchar* dir = g_build_filename("/sys/class/net", iface, nullptr);
+  g_autofree gchar* wireless = g_build_filename(dir, "wireless", nullptr);
+  g_autofree gchar* type = read_attribute(dir, "type");
+  const gchar* name;
+  if (g_file_test(wireless, G_FILE_TEST_EXISTS)) {
+    name = "wifi";
+  } else if (g_str_has_prefix(iface, "ww")) {
+    name = "mobile";  // wwan0 and the like.
+  } else if (g_str_has_prefix(iface, "tun") ||
+             g_str_has_prefix(iface, "wg") ||
+             g_str_has_prefix(iface, "ppp") ||
+             g_strcmp0(type, "65534") == 0) {
+    name = "vpn";  // Tunnels have no link-layer type (ARPHRD_NONE).
+  } else if (g_strcmp0(type, "1") == 0) {
+    name = "ethernet";  // ARPHRD_ETHER.
+  } else {
+    name = "other";
+  }
+  fl_value_append_take(types, fl_value_new_string(name));
+  return types;
+}
+
+// Answers getConnection on the app's connection channel.
+static void connection_method_call_cb(FlMethodChannel* channel,
+                                      FlMethodCall* method_call,
+                                      gpointer user_data) {
+  g_autoptr(FlMethodResponse) response = nullptr;
+  if (g_strcmp0(fl_method_call_get_name(method_call), "getConnection") == 0) {
+    g_autoptr(FlValue) types = read_connection();
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(types));
+  } else {
+    response = FL_METHOD_RESPONSE(fl_method_not_implemented_response_new());
+  }
+
+  g_autoptr(GError) error = nullptr;
+  if (!fl_method_call_respond(method_call, response, &error)) {
+    g_warning("Failed to send the connection: %s", error->message);
+  }
+}
+
 // Called when first Flutter frame received.
 static void first_frame_cb(MyApplication* self, FlView* view) {
   gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
@@ -150,6 +242,12 @@ static void my_application_activate(GApplication* application) {
   fl_method_channel_set_method_call_handler(
       self->battery_channel, battery_method_call_cb, self, nullptr);
 
+  self->connection_channel = fl_method_channel_new(
+      fl_engine_get_binary_messenger(fl_view_get_engine(view)),
+      "com.psbskb.deviceinfo/connection", FL_METHOD_CODEC(codec));
+  fl_method_channel_set_method_call_handler(
+      self->connection_channel, connection_method_call_cb, self, nullptr);
+
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }
 
@@ -197,6 +295,7 @@ static void my_application_dispose(GObject* object) {
   MyApplication* self = MY_APPLICATION(object);
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
   g_clear_object(&self->battery_channel);
+  g_clear_object(&self->connection_channel);
   G_OBJECT_CLASS(my_application_parent_class)->dispose(object);
 }
 

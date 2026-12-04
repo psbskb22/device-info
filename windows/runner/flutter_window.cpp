@@ -4,6 +4,7 @@
 
 #include <optional>
 
+#include "connection_reader.h"
 #include "flutter/generated_plugin_registrant.h"
 
 namespace {
@@ -81,6 +82,26 @@ bool FlutterWindow::OnCreate() {
         }
       });
 
+  connection_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(),
+          "com.psbskb.deviceinfo/connection",
+          &flutter::StandardMethodCodec::GetInstance());
+  connection_channel_->SetMethodCallHandler(
+      [](const flutter::MethodCall<flutter::EncodableValue>& call,
+         std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+             result) {
+        if (call.method_name() != "getConnection") {
+          result->NotImplemented();
+          return;
+        }
+        flutter::EncodableList types;
+        for (const std::string& type : ReadConnection()) {
+          types.emplace_back(type);
+        }
+        result->Success(flutter::EncodableValue(types));
+      });
+
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -97,6 +118,7 @@ bool FlutterWindow::OnCreate() {
 
 void FlutterWindow::OnDestroy() {
   battery_channel_ = nullptr;
+  connection_channel_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }

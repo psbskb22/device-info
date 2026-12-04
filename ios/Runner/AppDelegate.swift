@@ -1,8 +1,12 @@
 import Flutter
+import Network
 import UIKit
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+  /// Follows the network the system routes traffic through.
+  private let connectionMonitor = NWPathMonitor()
+
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
@@ -12,8 +16,36 @@ import UIKit
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
-    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DeviceInfoBattery") {
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DeviceInfoChannels") {
       registerBatteryChannel(messenger: registrar.messenger())
+      registerConnectionChannel(messenger: registrar.messenger())
+    }
+  }
+
+  /// Answers `getConnection` on the app's connection channel (see
+  /// lib/app/modules/home/stores/connection_reader_native.dart) with the
+  /// kinds of network in use, such as ["wifi"]; empty when offline.
+  private func registerConnectionChannel(messenger: FlutterBinaryMessenger) {
+    connectionMonitor.start(queue: DispatchQueue(label: "com.psbskb.deviceinfo.connection"))
+    let channel = FlutterMethodChannel(
+      name: "com.psbskb.deviceinfo/connection", binaryMessenger: messenger)
+    channel.setMethodCallHandler { [connectionMonitor] call, result in
+      guard call.method == "getConnection" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      let path = connectionMonitor.currentPath
+      guard path.status == .satisfied else {
+        result([String]())
+        return
+      }
+      var types: [String] = []
+      if path.usesInterfaceType(.wifi) { types.append("wifi") }
+      if path.usesInterfaceType(.cellular) { types.append("mobile") }
+      if path.usesInterfaceType(.wiredEthernet) { types.append("ethernet") }
+      // VPN tunnels show up as "other".
+      if path.usesInterfaceType(.other) { types.append("other") }
+      result(types.isEmpty ? ["other"] : types)
     }
   }
 

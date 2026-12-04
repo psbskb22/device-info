@@ -2,6 +2,8 @@ import 'package:device_info/api/network_info_api.dart';
 import 'package:device_info/api/wifi_access.dart';
 import 'package:device_info/app/common/widgets/app_widgets/info_widget.dart';
 import 'package:device_info/app/modules/home/infos/wifi_access_card.dart';
+import 'package:device_info/app/modules/home/stores/connection_store.dart';
+import 'package:just_di/just_di.dart';
 import 'package:material_ui/material_ui.dart';
 
 class NetworkInfoPage extends StatefulWidget {
@@ -20,17 +22,33 @@ class _NetworkInfoPageState extends State<NetworkInfoPage> {
   /// settings, or from the permission dialog.
   late final AppLifecycleListener _lifecycle;
 
+  final _connection = JustDi.get<ConnectionStore>().connection;
+
+  /// The connection the addresses below were read on.
+  Connection? _readOn;
+
   @override
   void initState() {
     super.initState();
     _lifecycle = AppLifecycleListener(onResume: init);
+    _connection.addListener(_onConnectionChanged);
     init();
   }
 
   @override
   void dispose() {
+    _connection.removeListener(_onConnectionChanged);
     _lifecycle.dispose();
     super.dispose();
+  }
+
+  void _onConnectionChanged() {
+    if (!mounted) return;
+    final before = _readOn;
+    setState(() => _readOn = _connection.value);
+    // The addresses and the Wi-Fi name change with the network. The first
+    // reading is not a change: init() is already reading.
+    if (before != null) init();
   }
 
   Future<void> init() async {
@@ -78,7 +96,9 @@ class _NetworkInfoPageState extends State<NetworkInfoPage> {
   @override
   Widget build(BuildContext context) {
     return InfoWidget(
-      map: networkInfo,
+      map: networkInfo.isEmpty
+          ? const {}
+          : {'Connection': _connection.value?.label, ...networkInfo},
       header: WifiAccessCard(
         access: access,
         busy: asking,

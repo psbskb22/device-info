@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- The app looks up the public IP address (api.ipify.org). -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Reads which kind of network is in use, for the network tab. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <!-- Android only gives apps the Wi-Fi name and BSSID with precise
          location access. The app asks for it on the network tab and never
          reads the location itself. -->
