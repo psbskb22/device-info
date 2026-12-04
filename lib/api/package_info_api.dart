@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:package_info_plus/package_info_plus.dart';
 
 class PackageInfoApi {
@@ -9,21 +7,10 @@ class PackageInfoApi {
     return packageInfo.packageName;
   }
 
+  /// Such as "1.0.0 (build 1)".
   static Future<String> getAppVersion() async {
     final packageInfo = await PackageInfo.fromPlatform();
 
-    return '${packageInfo.version} +${packageInfo.buildNumber}';
-  }
-
-  static Future<Map<String, dynamic>> getInfo() async {
-    final packageInfo = await PackageInfo.fromPlatform();
-    final idName = Platform.isAndroid ? 'packageName' : 'bundleID';
-
-    return <String, dynamic>{
-      'appName': packageInfo.appName,
-      idName: packageInfo.packageName,
-      'version': packageInfo.version,
-      'buildNumber': packageInfo.buildNumber,
-    };
+    return '${packageInfo.version} (build ${packageInfo.buildNumber})';
   }
 }

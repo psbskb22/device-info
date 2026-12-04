@@ -13,7 +13,7 @@ class ApplicationInfoPage extends StatefulWidget {
 }
 
 class _ApplicationInfoPageState extends State<ApplicationInfoPage> {
-  Map<String, dynamic> map = {};
+  Map<String, Object?> map = {};
 
   @override
   void initState() {
@@ -28,27 +28,25 @@ class _ApplicationInfoPageState extends State<ApplicationInfoPage> {
     final ipAddress = await IpInfoApi.getIPAddress();
     final device = await DeviceInfoApi.getDeviceInfo();
     final deviceVersion = await DeviceInfoApi.getDeviceVersion();
-    final operatingSystem =
-        PlatformIndentify.deviceType == DeviceType.isAndroid ||
-                PlatformIndentify.deviceType == DeviceType.isIOS
-            ? await DeviceInfoApi.getOperatingSystem()
-            : 'Not supported';
+    final operatingSystem = await DeviceInfoApi.getOperatingSystem();
     final screenResolution = await DeviceInfoApi.getScreenResolution();
 
     if (!mounted) return;
 
-    setState(() => map = {
-          'IP Address': ipAddress,
-          'Device': device,
-          'Device OS Version': deviceVersion,
-          'Operating System': operatingSystem,
-          'Screen Resolution': screenResolution,
-          '': '',
-          'App Version': appVersion,
-          PlatformIndentify.deviceType == DeviceType.isAndroid
-              ? 'Package Name'
-              : 'Bundle ID': packageName,
-        });
+    setState(
+      () => map = {
+        'Device': device,
+        'Operating system': operatingSystem,
+        'OS version': deviceVersion,
+        'Screen resolution': screenResolution,
+        'Public IP address': ipAddress,
+        'App version': appVersion,
+        PlatformIndentify.deviceType == DeviceType.isAndroid
+                ? 'Package name'
+                : 'Bundle ID':
+            packageName,
+      },
+    );
   }
 
   @override

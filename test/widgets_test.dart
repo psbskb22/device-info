@@ -20,14 +20,22 @@ void main() {
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
     });
 
-    testWidgets('shows each entry and skips blank spacers', (tester) async {
+    testWidgets('shows each label with its formatted value', (tester) async {
       await tester.pumpWidget(_host(const InfoWidget(
-        map: {'model': 'Pixel 9', '': '', 'brand': 'google', 'empty': ''},
+        map: {
+          'Model': 'Pixel 9',
+          'Physical device': true,
+          'Wi-Fi name': null,
+          'Build tags': '',
+        },
       )));
-      expect(find.text('model:'), findsOneWidget);
+      expect(find.text('Model:'), findsOneWidget);
       expect(find.text('Pixel 9'), findsOneWidget);
-      expect(find.text('brand:'), findsOneWidget);
-      expect(find.text('empty:'), findsNothing);
+      expect(find.text('Physical device:'), findsOneWidget);
+      expect(find.text('Yes'), findsOneWidget);
+      expect(find.text('Wi-Fi name:'), findsOneWidget);
+      expect(find.text('Build tags:'), findsOneWidget);
+      expect(find.text('Not available'), findsNWidgets(2));
     });
   });
 

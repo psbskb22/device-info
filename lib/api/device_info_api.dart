@@ -1,205 +1,227 @@
-import 'dart:io';
 import 'dart:ui' show PlatformDispatcher;
 
+import 'package:device_info/app/common/functions/info_format.dart';
 import 'package:device_info_plus/device_info_plus.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
 
 import 'platform_indentify.dart';
 
+/// Reads the device through device_info_plus, as label → value maps for the
+/// info pages. Labels are as shown; [formatInfoValue] formats the values.
 class DeviceInfoApi {
   static final _deviceInfoPlugin = DeviceInfoPlugin();
 
-  static Future<String> getOperatingSystem() async => Platform.operatingSystem;
+  static Future<String> getOperatingSystem() async =>
+      switch (PlatformIndentify.deviceType) {
+        DeviceType.isAndroid => 'Android',
+        DeviceType.isIOS => 'iOS',
+        DeviceType.isWeb => 'Web browser',
+        DeviceType.isWindows => 'Windows',
+        DeviceType.isMacOS => 'macOS',
+        DeviceType.isLinux => 'Linux',
+        DeviceType.isFuchsia => 'Fuchsia',
+        DeviceType.isUnknown => notAvailable,
+      };
 
   static Future<String> getScreenResolution() async {
     final size = PlatformDispatcher.instance.views.first.physicalSize;
-    return '${size.width} X ${size.height}';
+    return '${size.width.round()} × ${size.height.round()}';
   }
 
   static Future<String> getDeviceInfo() async {
     if (PlatformIndentify.deviceType == DeviceType.isAndroid) {
       final info = await _deviceInfoPlugin.androidInfo;
-
-      return '${info.manufacturer} - ${info.model}';
+      return '${info.manufacturer} ${info.model}';
     } else if (PlatformIndentify.deviceType == DeviceType.isIOS) {
       final info = await _deviceInfoPlugin.iosInfo;
-
-      return '${info.name} ${info.model}';
+      return '${info.name} (${info.model})';
     } else if (PlatformIndentify.deviceType == DeviceType.isWeb) {
       final info = await _deviceInfoPlugin.webBrowserInfo;
-
-      return '${info.browserName}';
+      return browserLabel(info.browserName);
     } else if (PlatformIndentify.deviceType == DeviceType.isWindows) {
       final info = await _deviceInfoPlugin.windowsInfo;
-
       return info.computerName;
     } else if (PlatformIndentify.deviceType == DeviceType.isMacOS) {
       final info = await _deviceInfoPlugin.macOsInfo;
-
-      return '${info.computerName} - ${info.hostName}';
+      return '${info.computerName} (${info.modelName})';
     } else if (PlatformIndentify.deviceType == DeviceType.isLinux) {
       final info = await _deviceInfoPlugin.linuxInfo;
-
-      return '${info.name} - ${info.prettyName}';
+      return info.prettyName;
     } else {
       throw UnimplementedError();
     }
   }
 
-  static Future<String> getDeviceVersion() async {
+  /// The operating system's version, such as "Android 15 (API 35)".
+  static Future<String?> getDeviceVersion() async {
     if (PlatformIndentify.deviceType == DeviceType.isAndroid) {
       final info = await _deviceInfoPlugin.androidInfo;
-      return info.version.sdkInt.toString();
+      return 'Android ${info.version.release} (API ${info.version.sdkInt})';
     } else if (PlatformIndentify.deviceType == DeviceType.isIOS) {
       final info = await _deviceInfoPlugin.iosInfo;
-      return info.systemVersion;
+      return '${info.systemName} ${info.systemVersion}';
     } else if (PlatformIndentify.deviceType == DeviceType.isWeb) {
+      // The browser only says which platform it runs on, such as "Win32".
       final info = await _deviceInfoPlugin.webBrowserInfo;
-      return info.browserName.toString();
+      return info.platform;
     } else if (PlatformIndentify.deviceType == DeviceType.isWindows) {
       final info = await _deviceInfoPlugin.windowsInfo;
-      return '${info.numberOfCores} Cores';
+      return [
+        info.productName,
+        info.displayVersion,
+        '(build ${info.buildNumber})',
+      ].where((part) => part.isNotEmpty).join(' ');
     } else if (PlatformIndentify.deviceType == DeviceType.isMacOS) {
       final info = await _deviceInfoPlugin.macOsInfo;
-      return info.kernelVersion;
+      return 'macOS ${info.majorVersion}.${info.minorVersion}'
+          '.${info.patchVersion}';
     } else if (PlatformIndentify.deviceType == DeviceType.isLinux) {
       final info = await _deviceInfoPlugin.linuxInfo;
-      return info.version!;
+      return info.version ?? info.prettyName;
     } else {
       throw UnimplementedError();
     }
   }
 
-  static Future<Map<String, dynamic>> getInfo() async {
+  static Future<Map<String, Object?>> getInfo() async {
     try {
       if (PlatformIndentify.deviceType == DeviceType.isAndroid) {
-        final info = await _deviceInfoPlugin.androidInfo;
-        return _readAndroidBuildData(info);
+        return readAndroidInfo(await _deviceInfoPlugin.androidInfo);
       } else if (PlatformIndentify.deviceType == DeviceType.isIOS) {
-        final info = await _deviceInfoPlugin.iosInfo;
-        return _readIosDeviceInfo(info);
+        return readIosInfo(await _deviceInfoPlugin.iosInfo);
       } else if (PlatformIndentify.deviceType == DeviceType.isWeb) {
-        final info = await _deviceInfoPlugin.webBrowserInfo;
-        return _readWebDeviceInfo(info);
+        return readWebInfo(await _deviceInfoPlugin.webBrowserInfo);
       } else if (PlatformIndentify.deviceType == DeviceType.isWindows) {
-        final info = await _deviceInfoPlugin.windowsInfo;
-        return _readWindowsDeviceInfo(info);
+        return readWindowsInfo(await _deviceInfoPlugin.windowsInfo);
       } else if (PlatformIndentify.deviceType == DeviceType.isMacOS) {
-        final info = await _deviceInfoPlugin.macOsInfo;
-        return _readMacOsDeviceInfo(info);
+        return readMacOsInfo(await _deviceInfoPlugin.macOsInfo);
       } else if (PlatformIndentify.deviceType == DeviceType.isLinux) {
-        final info = await _deviceInfoPlugin.linuxInfo;
-        return _readLinuxDeviceInfo(info);
+        return readLinuxInfo(await _deviceInfoPlugin.linuxInfo);
       } else {
         throw UnimplementedError();
       }
     } on PlatformException {
-      return <String, dynamic>{'Error:': 'Failed to get platform version.'};
+      return {'Error': 'Could not read the device details.'};
     }
   }
 
-  static Map<String, dynamic> _readAndroidBuildData(AndroidDeviceInfo info) {
-    return <String, dynamic>{
-      'device': info.device,
-      'brand': info.brand,
-      'isPhysicalDevice': info.isPhysicalDevice,
-      'version.sdkInt': info.version.sdkInt,
-      'manufacturer': info.manufacturer,
-      'model': info.model,
-      '': '',
-      ' ': '',
-      'version.securityPatch': info.version.securityPatch,
-      'version.release': info.version.release,
-      'version.previewSdkInt': info.version.previewSdkInt,
-      'version.incremental': info.version.incremental,
-      'version.codename': info.version.codename,
-      'version.baseOS': info.version.baseOS,
-      'board': info.board,
-      'bootloader': info.bootloader,
-      'display': info.display,
-      'fingerprint': info.fingerprint,
-      'hardware': info.hardware,
-      'host': info.host,
-      'id': info.id,
-      'product': info.product,
-      'supported32BitAbis': info.supported32BitAbis,
-      'supported64BitAbis': info.supported64BitAbis,
-      'supportedAbis': info.supportedAbis,
-      'tags': info.tags,
-      'type': info.type,
-      'systemFeatures': info.systemFeatures,
+  /// The browser's name as people know it, such as "Chrome".
+  static String browserLabel(BrowserName name) => switch (name) {
+    BrowserName.firefox => 'Firefox',
+    BrowserName.samsungInternet => 'Samsung Internet',
+    BrowserName.opera => 'Opera',
+    BrowserName.msie => 'Internet Explorer',
+    BrowserName.edge => 'Edge',
+    BrowserName.chrome => 'Chrome',
+    BrowserName.safari => 'Safari',
+    BrowserName.unknown => 'Unknown browser',
+  };
+
+  @visibleForTesting
+  static Map<String, Object?> readAndroidInfo(AndroidDeviceInfo info) => {
+    'Brand': info.brand,
+    'Manufacturer': info.manufacturer,
+    'Model': info.model,
+    'Device': info.device,
+    'Physical device': info.isPhysicalDevice,
+    'Android version': info.version.release,
+    'API level': info.version.sdkInt,
+    'Security patch': info.version.securityPatch,
+    'Preview SDK': info.version.previewSdkInt,
+    'Incremental build': info.version.incremental,
+    'Release code name': info.version.codename,
+    'Base OS': info.version.baseOS,
+    'Board': info.board,
+    'Bootloader': info.bootloader,
+    'Display build': info.display,
+    'Fingerprint': info.fingerprint,
+    'Hardware': info.hardware,
+    'Build host': info.host,
+    'Build ID': info.id,
+    'Product': info.product,
+    'Supported 32-bit ABIs': info.supported32BitAbis,
+    'Supported 64-bit ABIs': info.supported64BitAbis,
+    'Supported ABIs': info.supportedAbis,
+    'Build tags': info.tags,
+    'Build type': info.type,
+    'System features': info.systemFeatures,
+  };
+
+  @visibleForTesting
+  static Map<String, Object?> readIosInfo(IosDeviceInfo info) => {
+    'Name': info.name,
+    'Model': info.model,
+    'Localized model': info.localizedModel,
+    'System': info.systemName,
+    'System version': info.systemVersion,
+    'Physical device': info.isPhysicalDevice,
+    'Identifier for vendor': info.identifierForVendor,
+    'Machine': info.utsname.machine,
+    'Kernel': info.utsname.sysname,
+    'Kernel release': info.utsname.release,
+    'Kernel version': info.utsname.version,
+    'Network name': info.utsname.nodename,
+  };
+
+  @visibleForTesting
+  static Map<String, Object?> readWebInfo(WebBrowserInfo info) {
+    final memory = info.deviceMemory;
+    return {
+      'Browser': browserLabel(info.browserName),
+      'Platform': info.platform,
+      'Language': info.language,
+      // Browsers round this down and cap it, so it is a lower bound.
+      'Device memory': memory == null
+          ? null
+          : 'At least ${formatGigabytes(memory)}',
+      'Logical processors': info.hardwareConcurrency,
+      'Max touch points': info.maxTouchPoints,
+      'User agent': info.userAgent,
+      'Vendor': info.vendor,
+      'Vendor version': info.vendorSub,
+      'Product': info.product,
+      'Product build': info.productSub,
     };
   }
 
-  static Map<String, dynamic> _readIosDeviceInfo(IosDeviceInfo info) {
-    return <String, dynamic>{
-      'name': info.name,
-      'systemName': info.systemName,
-      'systemVersion': info.systemVersion,
-      'model': info.model,
-      'localizedModel': info.localizedModel,
-      'identifierForVendor': info.identifierForVendor,
-      'isPhysicalDevice': info.isPhysicalDevice,
-      'utsname.sysname:': info.utsname.sysname,
-      'utsname.nodename:': info.utsname.nodename,
-      'utsname.release:': info.utsname.release,
-      'utsname.version:': info.utsname.version,
-      'utsname.machine:': info.utsname.machine,
-    };
-  }
+  @visibleForTesting
+  static Map<String, Object?> readWindowsInfo(WindowsDeviceInfo info) => {
+    'Computer name': info.computerName,
+    'Logical processors': info.numberOfCores,
+    'Memory': formatGigabytes(info.systemMemoryInMegabytes / 1024),
+  };
 
-  static Map<String, dynamic> _readWebDeviceInfo(WebBrowserInfo info) {
-    return <String, dynamic>{
-      'browserName': info.browserName,
-      'deviceMemory': info.deviceMemory,
-      'hardwareConcurrency': info.hardwareConcurrency,
-      'language': info.language,
-      'maxTouchPoints': info.maxTouchPoints,
-      'platform': info.platform,
-      'product': info.product,
-      'productSub:': info.productSub,
-      'userAgent:': info.userAgent,
-      'vendor:': info.vendor,
-      'vendorSub:': info.vendorSub,
-    };
-  }
+  @visibleForTesting
+  static Map<String, Object?> readMacOsInfo(MacOsDeviceInfo info) => {
+    'Computer name': info.computerName,
+    'Model': info.modelName,
+    'Model ID': info.model,
+    'Architecture': info.arch,
+    'Active CPUs': info.activeCPUs,
+    // Apple silicon Macs report 0.
+    'CPU frequency': info.cpuFrequency > 0
+        ? '${(info.cpuFrequency / 1e9).toStringAsFixed(2)} GHz'
+        : null,
+    'Memory': formatGigabytes(info.memorySize / (1024 * 1024 * 1024)),
+    'Host name': info.hostName,
+    'Kernel version': info.kernelVersion,
+    'OS release': info.osRelease,
+    'System GUID': info.systemGUID,
+  };
 
-  static Map<String, dynamic> _readWindowsDeviceInfo(WindowsDeviceInfo info) {
-    return <String, dynamic>{
-      'computerName': info.computerName,
-      'numberOfCores': info.numberOfCores,
-      'systemMemoryInMegabytes': info.systemMemoryInMegabytes,
-    };
-  }
-
-  static Map<String, dynamic> _readMacOsDeviceInfo(MacOsDeviceInfo info) {
-    return <String, dynamic>{
-      'computerName': info.computerName,
-      'numberOfCores': info.activeCPUs,
-      'architecture': info.arch,
-      'cpuFrequency': info.cpuFrequency,
-      'hostName': info.hostName,
-      'kernelVersion': info.kernelVersion,
-      'memorySize': info.memorySize,
-      'model': info.model,
-      'osRelease': info.osRelease,
-      'systemGUID': info.systemGUID,
-    };
-  }
-
-  static Map<String, dynamic> _readLinuxDeviceInfo(LinuxDeviceInfo info) {
-    return <String, dynamic>{
-      'buildId': info.buildId,
-      'id': info.id,
-      'idLike': info.idLike,
-      'machineId': info.machineId,
-      'name': info.name,
-      'prettyName': info.prettyName,
-      'variant': info.variant,
-      'variantId': info.variantId,
-      'version': info.version,
-      'versionCodename': info.versionCodename,
-      'versionId': info.versionId,
-    };
-  }
+  @visibleForTesting
+  static Map<String, Object?> readLinuxInfo(LinuxDeviceInfo info) => {
+    'Distribution': info.prettyName,
+    'Name': info.name,
+    'Version': info.version,
+    'Version ID': info.versionId,
+    'Version code name': info.versionCodename,
+    'ID': info.id,
+    'Based on': info.idLike,
+    'Variant': info.variant,
+    'Variant ID': info.variantId,
+    'Build ID': info.buildId,
+    'Machine ID': info.machineId,
+  };
 }

@@ -10,7 +10,7 @@ class NetworkInfoPage extends StatefulWidget {
 }
 
 class _NetworkInfoPageState extends State<NetworkInfoPage> {
-  Map<String, dynamic> networkInfo = {};
+  Map<String, Object?> networkInfo = {};
 
   @override
   void initState() {

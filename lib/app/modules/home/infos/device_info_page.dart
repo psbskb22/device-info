@@ -11,7 +11,7 @@ class DeviceInfoPage extends StatefulWidget {
 }
 
 class _DeviceInfoPageState extends State<DeviceInfoPage> {
-  Map<String, dynamic> deviceInfo = {};
+  Map<String, Object?> deviceInfo = {};
 
   @override
   void initState() {
