@@ -1,19 +1,25 @@
 import 'package:device_info/app/common/widgets/app_widgets/info_widget.dart';
 import 'package:device_info/app/modules/home/stores/battery_store.dart';
 import 'package:device_info/app/modules/home/views/home_view.dart';
+import 'package:device_info/app/theme.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 
-Widget _host(Widget child) => MaterialApp(
-      home: Scaffold(body: SizedBox(width: 400, height: 400, child: child)),
-    );
+Widget _host(
+  Widget child, {
+  Size size = const Size(400, 400),
+  Brightness brightness = Brightness.light,
+}) => MaterialApp(
+  theme: buildTheme(brightness),
+  home: Scaffold(
+    body: Align(
+      alignment: Alignment.topLeft,
+      child: SizedBox.fromSize(size: size, child: child),
+    ),
+  ),
+);
 
 void main() {
-  // Keep google_fonts off the network in tests; text falls back to the
-  // default font.
-  setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
-
   group('InfoWidget', () {
     testWidgets('shows a spinner until there is data', (tester) async {
       await tester.pumpWidget(_host(const InfoWidget(map: {})));
@@ -21,122 +27,242 @@ void main() {
     });
 
     testWidgets('shows each label with its formatted value', (tester) async {
-      await tester.pumpWidget(_host(const InfoWidget(
-        map: {
-          'Model': 'Pixel 9',
-          'Physical device': true,
-          'Wi-Fi name': null,
-          'Build tags': '',
-        },
-      )));
-      expect(find.text('Model:'), findsOneWidget);
+      await tester.pumpWidget(
+        _host(
+          const InfoWidget(
+            map: {
+              'Model': 'Pixel 9',
+              'Physical device': true,
+              'Wi-Fi name': null,
+              'Build tags': '',
+            },
+          ),
+        ),
+      );
+      expect(find.text('Model'), findsOneWidget);
       expect(find.text('Pixel 9'), findsOneWidget);
-      expect(find.text('Physical device:'), findsOneWidget);
+      expect(find.text('Physical device'), findsOneWidget);
       expect(find.text('Yes'), findsOneWidget);
-      expect(find.text('Wi-Fi name:'), findsOneWidget);
-      expect(find.text('Build tags:'), findsOneWidget);
+      expect(find.text('Wi-Fi name'), findsOneWidget);
+      expect(find.text('Build tags'), findsOneWidget);
       expect(find.text('Not available'), findsNWidgets(2));
+      // One divider between each pair of rows.
+      expect(find.byType(Divider), findsNWidgets(3));
+    });
+
+    testWidgets('puts the header above the card', (tester) async {
+      await tester.pumpWidget(
+        _host(const InfoWidget(map: {'Model': 'Pixel 9'}, header: Text('Hi'))),
+      );
+      expect(
+        tester.getTopLeft(find.text('Hi')).dy,
+        lessThan(tester.getTopLeft(find.text('Model')).dy),
+      );
+    });
+
+    testWidgets('stacks label and value when narrow, sides them when wide', (
+      tester,
+    ) async {
+      const map = {'Model': 'Pixel 9'};
+      double offset() =>
+          tester.getTopLeft(find.text('Pixel 9')).dy -
+          tester.getTopLeft(find.text('Model')).dy;
+
+      await tester.pumpWidget(_host(const InfoWidget(map: map)));
+      expect(offset(), greaterThan(0));
+      // Short rows start at the card's left edge, not centred in it.
+      final cardLeft = tester.getTopLeft(find.byType(Card)).dx;
+      expect(tester.getTopLeft(find.text('Model')).dx, cardLeft + 20);
+      expect(tester.getTopLeft(find.text('Pixel 9')).dx, cardLeft + 20);
+
+      await tester.pumpWidget(
+        _host(const InfoWidget(map: map), size: const Size(800, 400)),
+      );
+      expect(offset(), 0);
     });
   });
 
   group('InfoTabBar', () {
-    testWidgets('lays out its three tabs without errors', (tester) async {
-      await tester.pumpWidget(MaterialApp(
-        home: Scaffold(
-          body: SizedBox(
-            width: 375,
-            height: 500,
-            child: InfoTabBar(
-              pages: [for (final name in ['app', 'device', 'network']) Text(name)],
-            ),
+    testWidgets('lays out its three labelled tabs without errors', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _host(
+          InfoTabBar(
+            pages: [
+              for (final name in ['app', 'device', 'network']) Text(name),
+            ],
           ),
+          size: const Size(320, 500),
         ),
-      ));
+      );
       expect(tester.takeException(), isNull);
       expect(find.byType(Tab), findsNWidgets(3));
+      for (final label in ['App', 'Device', 'Network']) {
+        expect(find.text(label), findsOneWidget);
+      }
       expect(find.text('device'), findsOneWidget); // opens on the middle tab
 
-      await tester.tap(find.byIcon(Icons.network_check));
+      await tester.tap(find.text('Network'));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(find.text('network'), findsOneWidget);
     });
   });
 
-  group('BatteryGauge', () {
+  group('BatteryCard', () {
     // The liquid wave animates forever, so pump a fixed time instead of
     // pumpAndSettle.
-    testWidgets('says when there is no reading', (tester) async {
-      await tester.pumpWidget(_host(const BatteryGauge(reading: null)));
+    Future<void> pumpCard(
+      WidgetTester tester,
+      BatteryReading? reading, {
+      bool vertical = false,
+    }) async {
+      await tester.pumpWidget(
+        _host(
+          BatteryCard(reading: reading, vertical: vertical),
+          size: Size(vertical ? 320 : 400, 400),
+        ),
+      );
       await tester.pump(const Duration(milliseconds: 100));
+      expect(tester.takeException(), isNull);
+    }
+
+    testWidgets('says when there is no reading', (tester) async {
+      await pumpCard(tester, null);
       expect(find.text('--'), findsOneWidget);
       expect(find.text('Battery info not available'), findsOneWidget);
     });
 
-    testWidgets('shows level, health and charging details', (tester) async {
-      await tester.pumpWidget(_host(const BatteryGauge(
-        reading: BatteryReading(
+    testWidgets('shows level, state, health, voltage and charge', (
+      tester,
+    ) async {
+      await pumpCard(
+        tester,
+        const BatteryReading(
           level: 80,
           health: 'good',
           voltageMv: 4200,
           isCharging: true,
           chargeMah: 5000,
         ),
-      )));
-      await tester.pump(const Duration(milliseconds: 100));
+      );
       expect(find.text('80%'), findsOneWidget);
-      expect(find.text('Good (4200 mV)'), findsOneWidget);
-      expect(find.text('Charging (5000 mAh)'), findsOneWidget);
+      expect(find.text('Charging'), findsOneWidget);
+      expect(find.text('Good'), findsOneWidget);
+      expect(find.text('4200 mV'), findsOneWidget);
+      expect(find.text('5000 mAh'), findsOneWidget);
     });
 
     testWidgets('leaves out details the platform does not give', (
       tester,
     ) async {
-      await tester.pumpWidget(_host(const BatteryGauge(
-        reading: BatteryReading(level: 42, isCharging: false),
-      )));
-      await tester.pump(const Duration(milliseconds: 100));
+      await pumpCard(
+        tester,
+        const BatteryReading(level: 42, isCharging: false),
+      );
       expect(find.text('42%'), findsOneWidget);
       expect(find.text('Discharging'), findsOneWidget);
+      expect(find.textContaining('mV'), findsNothing);
+      expect(find.textContaining('mAh'), findsNothing);
+    });
+
+    testWidgets('says "Plugged in" when full and not charging', (tester) async {
+      await pumpCard(tester, const BatteryReading(level: 100));
+      expect(find.text('100%'), findsOneWidget);
+      expect(find.text('Plugged in'), findsOneWidget);
+      expect(find.text('Charging'), findsNothing);
+      expect(find.text('Discharging'), findsNothing);
+    });
+
+    testWidgets('puts the gauge above the details when vertical', (
+      tester,
+    ) async {
+      await pumpCard(tester, const BatteryReading(level: 60), vertical: true);
+      expect(
+        tester.getBottomLeft(find.byType(BatteryGauge)).dy,
+        lessThanOrEqualTo(tester.getTopLeft(find.byType(BatteryDetails)).dy),
+      );
     });
   });
 
-  group('BatteryHeader', () {
-    testWidgets('fits a landscape desktop window and leaves room for tabs', (
-      tester,
-    ) async {
-      tester.view.physicalSize = const Size(1280, 720);
+  group('HomeLayout', () {
+    Future<void> pumpLayout(WidgetTester tester, Size size) async {
+      tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      // Full and plugged in: the platform leaves isCharging out.
-      final store = BatteryStore(
-        read: () async => const BatteryReading(level: 100),
-      );
-      await store.refresh();
-
-      await tester.pumpWidget(MaterialApp(
-        home: Scaffold(
-          body: Column(
-            children: [
-              BatteryHeader(store: store),
-              const Expanded(child: SizedBox.expand()),
-            ],
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildTheme(Brightness.light),
+          home: Scaffold(
+            body: HomeLayout(
+              battery: (vertical) => BatteryCard(
+                reading: const BatteryReading(level: 100),
+                vertical: vertical,
+              ),
+              info: const SizedBox.expand(key: Key('info')),
+            ),
           ),
         ),
-      ));
-      await tester.pump(const Duration(milliseconds: 100));
-
-      expect(tester.takeException(), isNull);
-      expect(
-        tester.getSize(find.byType(BatteryHeader)).height,
-        lessThanOrEqualTo(720 * 0.45 + 40),
       );
-      expect(find.text('100%'), findsOneWidget);
-      expect(find.text('Charging'), findsNothing);
-      expect(find.text('Discharging'), findsNothing);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(tester.takeException(), isNull);
+    }
 
-      await tester.pumpWidget(const SizedBox());
-      store.dispose();
+    testWidgets('puts the battery above the info on a phone', (tester) async {
+      await pumpLayout(tester, const Size(390, 844));
+      final battery = tester.getRect(find.byType(BatteryCard));
+      final info = tester.getRect(find.byKey(const Key('info')));
+      expect(battery.bottom, lessThanOrEqualTo(info.top));
+      expect(info.height, greaterThan(500));
     });
+
+    testWidgets('puts the battery beside the info in a wide window', (
+      tester,
+    ) async {
+      await pumpLayout(tester, const Size(1280, 720));
+      final battery = tester.getRect(find.byType(BatteryCard));
+      final info = tester.getRect(find.byKey(const Key('info')));
+      expect(battery.right, lessThanOrEqualTo(info.left));
+      expect(battery.bottom, lessThanOrEqualTo(720));
+      expect(info.height, greaterThan(650));
+    });
+
+    testWidgets('fits a phone held sideways', (tester) async {
+      await pumpLayout(tester, const Size(844, 390));
+      expect(find.byType(BatteryCard), findsOneWidget);
+    });
+  });
+
+  group('theme', () {
+    for (final brightness in Brightness.values) {
+      testWidgets('builds the home widgets in ${brightness.name} mode', (
+        tester,
+      ) async {
+        final theme = buildTheme(brightness);
+        expect(theme.colorScheme.brightness, brightness);
+        expect(theme.useMaterial3, isTrue);
+
+        await tester.pumpWidget(
+          _host(
+            Column(
+              children: [
+                const BatteryCard(
+                  reading: BatteryReading(level: 50, isCharging: true),
+                ),
+                const Expanded(child: InfoWidget(map: {'Model': 'Pixel 9'})),
+              ],
+            ),
+            brightness: brightness,
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(tester.takeException(), isNull);
+        expect(
+          Theme.of(tester.element(find.text('Model'))).brightness,
+          brightness,
+        );
+      });
+    }
   });
 }

@@ -3,10 +3,10 @@
     "short_name": "Device Info",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
+    "background_color": "#F7FBF2",
+    "theme_color": "#F7FBF2",
     "description": "Shows all the information about your device in one place.",
-    "orientation": "portrait-primary",
+    "orientation": "any",
     "prefer_related_applications": false,
     "icons": [
         {
