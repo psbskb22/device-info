@@ -38,6 +38,37 @@ class VolumeUsage {
   double get percent => totalBytes <= 0 ? 0 : usedBytes * 100 / totalBytes;
 }
 
+/// The extra figures a platform may send with a usage sample, by their key
+/// in the channel map. They are whole numbers. Only Windows sends them so
+/// far.
+abstract final class UsageStat {
+  static const memoryCommittedBytes = 'memoryCommittedBytes';
+  static const memoryCommitLimitBytes = 'memoryCommitLimitBytes';
+  static const memoryCachedBytes = 'memoryCachedBytes';
+  static const memoryPagedPoolBytes = 'memoryPagedPoolBytes';
+  static const memoryNonPagedPoolBytes = 'memoryNonPagedPoolBytes';
+  static const processCount = 'processCount';
+  static const threadCount = 'threadCount';
+  static const handleCount = 'handleCount';
+  static const uptimeSeconds = 'uptimeSeconds';
+
+  /// The processor's rated speed.
+  static const cpuBaseMhz = 'cpuBaseMhz';
+
+  static const all = [
+    memoryCommittedBytes,
+    memoryCommitLimitBytes,
+    memoryCachedBytes,
+    memoryPagedPoolBytes,
+    memoryNonPagedPoolBytes,
+    processCount,
+    threadCount,
+    handleCount,
+    uptimeSeconds,
+    cpuBaseMhz,
+  ];
+}
+
 /// What the native side sends for `getUsage` on the usage channel. The CPU
 /// figures are counters; [UsageReading.from] turns two samples into loads.
 @immutable
@@ -52,6 +83,8 @@ class UsageSample {
     this.volumes = const [],
     this.processes = const [],
     this.allProcesses = false,
+    this.cpuName,
+    this.stats = const {},
   });
 
   /// Reads the map the native side sends. Every key is optional:
@@ -65,6 +98,8 @@ class UsageSample {
   /// - `processes`: maps of `pid`, `name`, `cpuMs` and `memoryBytes`.
   /// - `allProcesses`: `true` when `processes` covers the whole system, not
   ///   only this app.
+  /// - `cpuName`: the processor's model.
+  /// - any of the [UsageStat] keys.
   static UsageSample fromChannel(Map<String, Object?> info) {
     final volumes = <VolumeUsage>[];
     for (final volume in _maps(info['volumes'])) {
@@ -103,6 +138,11 @@ class UsageSample {
       volumes: volumes,
       processes: processes,
       allProcesses: info['allProcesses'] == true,
+      cpuName: info['cpuName'] as String?,
+      stats: {
+        for (final key in UsageStat.all)
+          if (info[key] case final int value) key: value,
+      },
     );
   }
 
@@ -118,6 +158,10 @@ class UsageSample {
   final List<VolumeUsage> volumes;
   final List<ProcessSample> processes;
   final bool allProcesses;
+  final String? cpuName;
+
+  /// By [UsageStat] key.
+  final Map<String, int> stats;
 }
 
 /// How much memory is in use.
@@ -165,6 +209,8 @@ class UsageReading {
     this.volumes = const [],
     this.apps = const [],
     this.allApps = false,
+    this.cpuName,
+    this.stats = const {},
   });
 
   /// Works the loads out from [current] and the sample taken [elapsed]
@@ -192,6 +238,8 @@ class UsageReading {
       volumes: current.volumes,
       apps: _apps(current, previous, elapsed, cores ?? 1),
       allApps: current.allProcesses,
+      cpuName: current.cpuName,
+      stats: current.stats,
     );
   }
 
@@ -279,6 +327,12 @@ class UsageReading {
 
   /// `true` when [apps] covers the whole system; otherwise it is this app.
   final bool allApps;
+
+  /// The processor's model, where the platform says.
+  final String? cpuName;
+
+  /// Extra figures by [UsageStat] key; empty where the platform sends none.
+  final Map<String, int> stats;
 
   /// Nothing to show, as in a browser.
   bool get isEmpty =>

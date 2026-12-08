@@ -56,6 +56,54 @@ void AddMemory(EncodableMap* info) {
   Set(info, "memoryAvailableBytes", Int(status.ullAvailPhys));
 }
 
+// The figures a task manager lists under its graphs: what is committed and
+// cached, the kernel pools, how many processes, threads and handles there
+// are, and how long the system has been up.
+void AddSystemStats(EncodableMap* info) {
+  PERFORMANCE_INFORMATION performance = {};
+  performance.cb = sizeof(performance);
+  if (GetPerformanceInfo(&performance, sizeof(performance))) {
+    const uint64_t page = performance.PageSize;
+    Set(info, "memoryCommittedBytes", Int(performance.CommitTotal * page));
+    Set(info, "memoryCommitLimitBytes", Int(performance.CommitLimit * page));
+    Set(info, "memoryCachedBytes", Int(performance.SystemCache * page));
+    Set(info, "memoryPagedPoolBytes", Int(performance.KernelPaged * page));
+    Set(info, "memoryNonPagedPoolBytes",
+        Int(performance.KernelNonpaged * page));
+    Set(info, "processCount", Int(performance.ProcessCount));
+    Set(info, "threadCount", Int(performance.ThreadCount));
+    Set(info, "handleCount", Int(performance.HandleCount));
+  }
+  Set(info, "uptimeSeconds", Int(GetTickCount64() / 1000));
+}
+
+// The processor's model and rated speed, as the registry describes the
+// first core. They do not change, so they are read once.
+void AddCpuDescription(EncodableMap* info) {
+  const wchar_t* key =
+      L"HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0";
+  wchar_t name[256] = {};
+  DWORD name_size = sizeof(name) - sizeof(wchar_t);
+  if (RegGetValueW(HKEY_LOCAL_MACHINE, key, L"ProcessorNameString",
+                   RRF_RT_REG_SZ, nullptr, name, &name_size) ==
+      ERROR_SUCCESS) {
+    std::string text = Utf8FromUtf16(name);
+    // Some models are padded with spaces.
+    const size_t first = text.find_first_not_of(' ');
+    const size_t last = text.find_last_not_of(' ');
+    if (first != std::string::npos) {
+      Set(info, "cpuName", EncodableValue(text.substr(first, last - first + 1)));
+    }
+  }
+  DWORD mhz = 0;
+  DWORD mhz_size = sizeof(mhz);
+  if (RegGetValueW(HKEY_LOCAL_MACHINE, key, L"~MHz", RRF_RT_REG_DWORD, nullptr,
+                   &mhz, &mhz_size) == ERROR_SUCCESS &&
+      mhz > 0) {
+    Set(info, "cpuBaseMhz", Int(mhz));
+  }
+}
+
 // The fixed disks, such as "C:".
 void AddVolumes(EncodableMap* info) {
   EncodableList volumes;
@@ -130,6 +178,7 @@ void AddProcesses(EncodableMap* info) {
 }  // namespace
 
 UsageReader::UsageReader() {
+  AddCpuDescription(&cpu_description_);
   PDH_HQUERY query = nullptr;
   PDH_HCOUNTER counter = nullptr;
   if (PdhOpenQueryW(nullptr, 0, &query) != ERROR_SUCCESS) {
@@ -205,6 +254,10 @@ flutter::EncodableMap UsageReader::Read() {
     Set(&info, "gpuPercent", EncodableValue(*gpu));
   }
   AddMemory(&info);
+  AddSystemStats(&info);
+  for (const auto& entry : cpu_description_) {
+    info[entry.first] = entry.second;
+  }
   AddVolumes(&info);
   AddProcesses(&info);
   return info;

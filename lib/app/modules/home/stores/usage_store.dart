@@ -12,9 +12,12 @@ export 'usage.dart';
 typedef UsageSampler = Future<UsageSample?> Function();
 
 /// Turns each sample into a [UsageReading] by comparing it with the one
-/// before.
+/// before, and keeps the last [capacity] readings.
 class _UsageMeter {
-  _UsageMeter(this._sample, this._cores);
+  _UsageMeter(this._sample, this._cores, this.capacity);
+
+  final int capacity;
+  final List<UsageReading> history = [];
 
   final UsageSampler _sample;
   final int? _cores;
@@ -31,6 +34,8 @@ class _UsageMeter {
       cores: _cores,
     );
     _previous = sample;
+    history.add(reading);
+    if (history.length > capacity) history.removeAt(0);
     _sincePrevious
       ..reset()
       ..start();
@@ -47,22 +52,54 @@ class UsageStore extends PollingStore<UsageReading> {
   UsageStore({
     UsageSampler? sample,
     int? cores,
-    super.interval = const Duration(seconds: 2),
-    this.warmUp = const Duration(milliseconds: 700),
-  }) : super(
-         read: _UsageMeter(
+    Duration interval = const Duration(seconds: 2),
+    Duration warmUp = const Duration(milliseconds: 700),
+    int historyLength = 60,
+  }) : this._(
+         _UsageMeter(
            sample ?? readUsageSample,
            cores ?? processorCount,
-         ).read,
-         name: 'usage',
+           historyLength,
+         ),
+         interval,
+         warmUp,
        );
+
+  UsageStore._(this._meter, Duration interval, this.warmUp)
+    : super(read: _meter.read, interval: interval, name: 'usage');
+
+  final _UsageMeter _meter;
+
+  /// The latest readings, oldest first, for the performance graphs: at most
+  /// [historyLength], one per [interval]. It starts over after a [stop], so
+  /// the graphs never bridge a gap.
+  List<UsageReading> get history => List.unmodifiable(_meter.history);
+
+  int get historyLength => _meter.capacity;
+
+  /// How much time a full [history] covers.
+  Duration get historySpan => interval * historyLength;
 
   /// How long after [start] the second sample is taken.
   final Duration warmUp;
 
   Timer? _warmUpTimer;
 
+  /// How many widgets are showing the usage right now.
+  int _watchers = 0;
+
   Signal<UsageReading?> get reading => value;
+
+  /// Polls for as long as at least one widget is watching. Pair each call
+  /// with [unwatch]. When the layout changes, the new usage widget arrives
+  /// before the old one leaves, and the polling carries on through that.
+  void watch() {
+    if (_watchers++ == 0) start();
+  }
+
+  void unwatch() {
+    if (_watchers > 0 && --_watchers == 0) stop();
+  }
 
   @override
   void start() {
@@ -77,5 +114,6 @@ class UsageStore extends PollingStore<UsageReading> {
     _warmUpTimer?.cancel();
     _warmUpTimer = null;
     super.stop();
+    _meter.history.clear();
   }
 }

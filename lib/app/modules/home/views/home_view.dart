@@ -1,9 +1,10 @@
 import 'package:device_info/app/common/functions/essential_functions/essentail_functions.dart';
-import 'package:device_info/app/modules/home/infos/application_info_page.dart';
 import 'package:device_info/app/modules/home/infos/device_info_page.dart';
 import 'package:device_info/app/modules/home/infos/network_info_page.dart';
+import 'package:device_info/app/modules/home/infos/performance_page.dart';
 import 'package:device_info/app/modules/home/infos/usage_info_page.dart';
 import 'package:device_info/app/modules/home/stores/battery_store.dart';
+import 'package:device_info/app/modules/home/stores/performance_focus.dart';
 import 'package:just_di/just_di.dart';
 import 'package:just_signals/just_signals.dart';
 import 'package:liquid_progress_indicator_v2/liquid_progress_indicator.dart';
@@ -16,33 +17,55 @@ class HomeView extends StatelessWidget {
   Widget build(BuildContext context) {
     final battery = JustDi.get<BatteryStore>();
     return Scaffold(
-      appBar: AppBar(title: const Text('Device Info')),
+      // No title bar: the window or the launcher already names the app.
       body: SafeArea(
-        top: false,
         child: HomeLayout(
-          battery: (vertical) => SignalBuilder<BatteryReading?>(
+          battery: SignalBuilder<BatteryReading?>(
             signal: battery.reading,
-            builder: (context, reading, _) =>
-                BatteryCard(reading: reading, vertical: vertical),
+            builder: (context, reading, _) => BatteryCard(reading: reading),
           ),
-          info: const InfoTabBar(),
+          side: (battery) => UsageInfoPage(
+            header: battery,
+            padding: const EdgeInsets.only(bottom: 24),
+            showApps: false,
+          ),
+          info: (withMeters) => InfoTabBar(
+            usageMeters: withMeters,
+            performanceFocus: JustDi.get<PerformanceFocus>(),
+          ),
         ),
       ),
     );
   }
 }
 
-/// Puts the battery above the info tabs on phones, and beside them in wide
-/// windows (tablets, desktop, browsers).
+/// On phones: the battery above the info tabs, with usage as one of the
+/// tabs. In wide windows (tablets, desktop, browsers): a side panel with the
+/// battery and the usage meters below it, beside the tabs, where the last
+/// one lists the running apps.
 class HomeLayout extends StatelessWidget {
-  const HomeLayout({super.key, required this.battery, required this.info});
+  const HomeLayout({
+    super.key,
+    required this.battery,
+    required this.side,
+    required this.info,
+  });
 
-  /// Builds the battery card; `vertical` is true for the side panel.
-  final Widget Function(bool vertical) battery;
-  final Widget info;
+  final Widget battery;
 
-  /// From this width the battery moves into a side panel.
+  /// Builds the side panel of a wide window around the [battery]: it scrolls
+  /// with what the panel adds below it.
+  final Widget Function(Widget battery) side;
+
+  /// Builds the info tabs; `withMeters` is false when the side panel already
+  /// shows the usage meters.
+  final Widget Function(bool withMeters) info;
+
+  /// From this width the battery and usage move into a side panel.
   static const wideWidth = 840.0;
+
+  /// How wide the side panel is.
+  static const sideWidth = 360.0;
 
   @override
   Widget build(BuildContext context) {
@@ -52,10 +75,11 @@ class HomeLayout extends StatelessWidget {
           return Column(
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                child: battery(false),
+                // The same gap above as at the sides.
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                child: battery,
               ),
-              Expanded(child: info),
+              Expanded(child: info(true)),
             ],
           );
         }
@@ -64,19 +88,14 @@ class HomeLayout extends StatelessWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 1280),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(24, 4, 24, 0),
+              // The same gap above as at the sides.
+              padding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  SizedBox(
-                    width: 320,
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.only(bottom: 24),
-                      child: battery(true),
-                    ),
-                  ),
+                  SizedBox(width: sideWidth, child: side(battery)),
                   const SizedBox(width: 24),
-                  Expanded(child: info),
+                  Expanded(child: info(false)),
                 ],
               ),
             ),
@@ -87,32 +106,25 @@ class HomeLayout extends StatelessWidget {
   }
 }
 
-/// The battery's level, state and details.
+/// The battery's level, state and details: the gauge beside the text.
 class BatteryCard extends StatelessWidget {
-  const BatteryCard({super.key, required this.reading, this.vertical = false});
+  const BatteryCard({super.key, required this.reading});
 
   /// `null` while the first reading loads, and on platforms without one.
   final BatteryReading? reading;
 
-  /// Gauge above the details, for the side panel; otherwise side by side.
-  final bool vertical;
-
   @override
   Widget build(BuildContext context) {
-    final gauge = BatteryGauge(reading: reading, size: vertical ? 200 : 104);
-    final details = BatteryDetails(reading: reading, centered: vertical);
     return Card(
       child: Padding(
-        padding: EdgeInsets.all(vertical ? 24 : 16),
-        child: vertical
-            ? Column(children: [gauge, const SizedBox(height: 20), details])
-            : Row(
-                children: [
-                  gauge,
-                  const SizedBox(width: 20),
-                  Expanded(child: details),
-                ],
-              ),
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          children: [
+            BatteryGauge(reading: reading, size: 104),
+            const SizedBox(width: 20),
+            Expanded(child: BatteryDetails(reading: reading)),
+          ],
+        ),
       ),
     );
   }
@@ -157,14 +169,9 @@ class BatteryGauge extends StatelessWidget {
 
 /// The battery's state and its health, voltage and charge.
 class BatteryDetails extends StatelessWidget {
-  const BatteryDetails({
-    super.key,
-    required this.reading,
-    this.centered = false,
-  });
+  const BatteryDetails({super.key, required this.reading});
 
   final BatteryReading? reading;
-  final bool centered;
 
   @override
   Widget build(BuildContext context) {
@@ -185,9 +192,7 @@ class BatteryDetails extends StatelessWidget {
     final health = reading?.health?.idToTitle();
 
     return Column(
-      crossAxisAlignment: centered
-          ? CrossAxisAlignment.center
-          : CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
         Row(
@@ -201,7 +206,6 @@ class BatteryDetails extends StatelessWidget {
         const SizedBox(height: 4),
         Text(
           state,
-          textAlign: centered ? TextAlign.center : TextAlign.start,
           style: theme.textTheme.bodyMedium?.copyWith(
             color: scheme.onSurfaceVariant,
           ),
@@ -211,7 +215,6 @@ class BatteryDetails extends StatelessWidget {
           Wrap(
             spacing: 8,
             runSpacing: 8,
-            alignment: centered ? WrapAlignment.center : WrapAlignment.start,
             children: [
               if (health != null)
                 _Pill(icon: Icons.favorite_outline_rounded, text: health),
@@ -262,42 +265,112 @@ class _Pill extends StatelessWidget {
 class InfoTabBar extends StatelessWidget {
   const InfoTabBar({
     super.key,
-    this.pages = const [
-      ApplicationInfoPage(),
-      DeviceInfoPage(),
-      NetworkInfoPage(),
-      UsageInfoPage(),
-    ],
+    this.usageMeters = true,
+    this.pages,
+    this.performanceFocus,
   });
 
-  /// The app, device, network and usage pages, in tab order (exactly
-  /// four). Tests pass stand-ins.
-  final List<Widget> pages;
+  /// Each [PerformanceFocus.open] brings the performance tab forward.
+  final PerformanceFocus? performanceFocus;
 
-  static const _tabs = [
-    (Icons.apps_rounded, 'App'),
-    (Icons.devices_rounded, 'Device'),
-    (Icons.wifi_rounded, 'Network'),
-    (Icons.speed_rounded, 'Usage'),
-  ];
+  /// Where the performance page is in the tab order.
+  static const performanceIndex = 2;
+
+  /// The device, network, performance and usage pages, in tab order
+  /// (exactly four). Tests pass stand-ins.
+  final List<Widget>? pages;
+
+  /// Whether the last tab has the usage meters, and is called "Usage". Wide
+  /// windows show the meters in the side panel, so there it only lists the
+  /// running apps, and is called "Running".
+  final bool usageMeters;
+
+  /// Below this width the tabs scroll sideways instead of sharing the width,
+  /// so the labels stay whole.
+  static const scrollBelowWidth = 400.0;
 
   @override
   Widget build(BuildContext context) {
+    final tabs = [
+      (Icons.devices_rounded, 'Device'),
+      (Icons.wifi_rounded, 'Network'),
+      (Icons.monitor_heart_outlined, 'Performance'),
+      usageMeters
+          ? (Icons.speed_rounded, 'Usage')
+          : (Icons.list_alt_rounded, 'Running'),
+    ];
+    final pages =
+        this.pages ??
+        [
+          const DeviceInfoPage(),
+          const NetworkInfoPage(),
+          const PerformancePage(),
+          // With room to spare, the apps tab lists more of them.
+          usageMeters
+              ? const UsageInfoPage()
+              : const UsageInfoPage(showMeters: false, appLimit: 20),
+        ];
     return DefaultTabController(
-      initialIndex: 1,
-      length: _tabs.length,
+      length: tabs.length,
       child: Column(
         children: [
-          TabBar(
-            tabs: [
-              // Icon above label, so the four fit the narrowest phones.
-              for (final (icon, label) in _tabs)
-                Tab(icon: Icon(icon), text: label),
-            ],
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final scroll = constraints.maxWidth < scrollBelowWidth;
+              return TabBar(
+                isScrollable: scroll,
+                tabAlignment: scroll ? TabAlignment.center : null,
+                tabs: [
+                  // Icon above label, to keep the tabs narrow.
+                  for (final (icon, label) in tabs)
+                    Tab(icon: Icon(icon), text: label),
+                ],
+              );
+            },
           ),
           Expanded(child: TabBarView(children: pages)),
+          if (performanceFocus case final focus?)
+            _PerformanceOpener(focus: focus, index: performanceIndex),
         ],
       ),
     );
   }
+}
+
+/// Switches the tabs around it to the performance tab whenever something
+/// calls [PerformanceFocus.open]. Shows nothing itself.
+class _PerformanceOpener extends StatefulWidget {
+  const _PerformanceOpener({required this.focus, required this.index});
+
+  final PerformanceFocus focus;
+  final int index;
+
+  @override
+  State<_PerformanceOpener> createState() => _PerformanceOpenerState();
+}
+
+class _PerformanceOpenerState extends State<_PerformanceOpener> {
+  late int _opened = widget.focus.openCount;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.focus.addListener(_onFocusChanged);
+  }
+
+  @override
+  void dispose() {
+    widget.focus.removeListener(_onFocusChanged);
+    super.dispose();
+  }
+
+  void _onFocusChanged() {
+    // Picking a resource in the tab's own selector is not a request to open.
+    if (widget.focus.openCount == _opened) return;
+    _opened = widget.focus.openCount;
+    DefaultTabController.of(context).animateTo(widget.index);
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
 }

@@ -51,3 +51,13 @@ String formatDuration(Duration time) {
   if (hours > 0) return minutes == 0 ? '$hours h' : '$hours h $minutes min';
   return minutes == 0 ? '< 1 min' : '$minutes min';
 }
+
+/// [seconds] since the system started as days:hours:minutes:seconds, such
+/// as "0:07:43:52", the way a task manager shows it.
+String formatUptime(int seconds) {
+  String two(int value) => value.toString().padLeft(2, '0');
+  final time = Duration(seconds: seconds);
+  return '${time.inDays}:${two(time.inHours.remainder(24))}:'
+      '${two(time.inMinutes.remainder(60))}:'
+      '${two(time.inSeconds.remainder(60))}';
+}

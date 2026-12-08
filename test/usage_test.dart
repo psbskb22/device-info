@@ -265,6 +265,78 @@ void main() {
     );
   });
 
+  test(
+    'UsageStore keeps the latest readings, and starts over after a stop',
+    () async {
+      var busy = 0;
+      final store = UsageStore(
+        sample: () async =>
+            UsageSample(cpuBusy: busy += 10, cpuTotal: busy * 2),
+        interval: const Duration(seconds: 2),
+        historyLength: 3,
+      );
+      addTearDown(store.dispose);
+      expect(store.history, isEmpty);
+      expect(store.historySpan, const Duration(seconds: 6));
+
+      for (var i = 0; i < 5; i++) {
+        await store.refresh();
+      }
+      expect(store.history, hasLength(3));
+      expect(store.history.last, same(store.reading.value));
+      expect(store.history.first.cpuPercent, 50);
+
+      store.stop();
+      expect(store.history, isEmpty);
+    },
+  );
+
+  test('UsageSample.fromChannel keeps the extra figures it knows', () {
+    final sample = UsageSample.fromChannel({
+      'cpuName': 'Example CPU 9000',
+      'processCount': 312,
+      'uptimeSeconds': 27832,
+      'memoryCachedBytes': 3 * _gb,
+      'handleCount': 'many',
+      'somethingElse': 1,
+    });
+    expect(sample.cpuName, 'Example CPU 9000');
+    expect(sample.stats, {
+      UsageStat.processCount: 312,
+      UsageStat.uptimeSeconds: 27832,
+      UsageStat.memoryCachedBytes: 3 * _gb,
+    });
+    final reading = UsageReading.from(sample);
+    expect(reading.cpuName, 'Example CPU 9000');
+    expect(reading.stats[UsageStat.processCount], 312);
+  });
+
+  test('formatUptime counts days, hours, minutes and seconds', () {
+    expect(formatUptime(0), '0:00:00:00');
+    expect(formatUptime(27832), '0:07:43:52');
+    expect(formatUptime(3 * 86400 + 61), '3:00:01:01');
+  });
+
+  test('UsageStore polls while anything is watching', () {
+    final store = UsageStore(
+      sample: () async => const UsageSample(),
+      interval: const Duration(hours: 1),
+    );
+    addTearDown(store.dispose);
+
+    store.watch();
+    expect(store.isRunning, isTrue);
+    // A second widget arrives before the first leaves.
+    store.watch();
+    store.unwatch();
+    expect(store.isRunning, isTrue);
+    store.unwatch();
+    expect(store.isRunning, isFalse);
+    store.unwatch(); // one too many changes nothing
+    store.watch();
+    expect(store.isRunning, isTrue);
+  });
+
   group('formatBytes', () {
     test('uses the largest unit that fits', () {
       expect(formatBytes(0), '0 B');

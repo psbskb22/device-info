@@ -1,7 +1,8 @@
 import 'package:device_info/app/common/functions/info_format.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// A card of label / value rows. Shows a spinner while [map] is empty.
+/// A card of label / value rows, and a titled card for each of [sections]
+/// that has rows. Shows a spinner while there are no rows at all.
 ///
 /// Keys are the labels as shown; values go through [formatInfoValue], so
 /// missing ones read "Not available". The text can be selected and copied.
@@ -11,30 +12,57 @@ class InfoWidget extends StatelessWidget {
   /// Scrolls with the list, above the card.
   final Widget? header;
 
-  const InfoWidget({super.key, required this.map, this.header});
+  /// Above the card of [map], when there are [sections] to tell it from.
+  final String? title;
+
+  /// More cards below, by title. Empty ones are left out, so each can load
+  /// on its own.
+  final Map<String, Map<String, Object?>> sections;
+
+  const InfoWidget({
+    super.key,
+    required this.map,
+    this.header,
+    this.title,
+    this.sections = const {},
+  });
 
   @override
   Widget build(BuildContext context) {
-    if (map.isEmpty) return const Center(child: CircularProgressIndicator());
+    final cards = [
+      if (map.isNotEmpty) (title, map),
+      for (final MapEntry(:key, :value) in sections.entries)
+        if (value.isNotEmpty) (key, value),
+    ];
+    if (cards.isEmpty) return const Center(child: CircularProgressIndicator());
+    final titleStyle = Theme.of(context).textTheme.titleMedium;
     return SelectionArea(
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
         children: [
           if (header case final header?)
             Padding(padding: const EdgeInsets.only(bottom: 12), child: header),
-          Card(
-            child: Column(
-              // Full-width rows, so short ones start at the left edge too.
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final (index, MapEntry(:key, :value))
-                    in map.entries.indexed) ...[
-                  if (index > 0) const Divider(indent: 20, endIndent: 20),
-                  InfoRow(label: key, value: formatInfoValue(value)),
+          for (final (position, (title, rows)) in cards.indexed) ...[
+            if (position > 0) const SizedBox(height: 20),
+            if (title != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                child: Text(title, style: titleStyle),
+              ),
+            Card(
+              child: Column(
+                // Full-width rows, so short ones start at the left edge too.
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final (index, MapEntry(:key, :value))
+                      in rows.entries.indexed) ...[
+                    if (index > 0) const Divider(indent: 20, endIndent: 20),
+                    InfoRow(label: key, value: formatInfoValue(value)),
+                  ],
                 ],
-              ],
+              ),
             ),
-          ),
+          ],
         ],
       ),
     );

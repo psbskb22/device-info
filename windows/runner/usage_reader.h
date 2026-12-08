@@ -30,6 +30,9 @@ class UsageReader {
   void* gpu_query_ = nullptr;
   void* gpu_counter_ = nullptr;
 
+  // The processor's model and rated speed, read once.
+  flutter::EncodableMap cpu_description_;
+
   // One read at a time: the query is not made for sharing.
   std::mutex mutex_;
 };
