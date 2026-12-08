@@ -7,10 +7,18 @@ import 'package:material_ui/material_ui.dart';
 /// Francisco on Apple platforms, Segoe UI on Windows and the system font on
 /// Linux.
 ThemeData buildTheme(Brightness brightness) {
-  final scheme = ColorScheme.fromSeed(
+  final seeded = ColorScheme.fromSeed(
     seedColor: AppColors.primary,
     brightness: brightness,
   );
+  // Dark mode sits on a near-black with lighter cards; light mode keeps the
+  // seeded surfaces, which dark text needs.
+  final scheme = brightness == Brightness.dark
+      ? seeded.copyWith(
+          surface: AppColors.darkBackground,
+          surfaceContainerLow: AppColors.darkCard,
+        )
+      : seeded;
   return ThemeData(
     colorScheme: scheme,
     scaffoldBackgroundColor: scheme.surface,

@@ -6,6 +6,7 @@ import 'package:device_info/app/modules/home/stores/performance_focus.dart';
 import 'package:device_info/app/modules/home/stores/usage_store.dart';
 import 'package:device_info/app/modules/home/views/home_view.dart';
 import 'package:device_info/app/theme.dart';
+import 'package:device_info/resources/app_colors.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -887,6 +888,15 @@ void main() {
       ) async {
         final theme = buildTheme(brightness);
         expect(theme.colorScheme.brightness, brightness);
+        // Near-black behind everything, and lighter cards, in dark mode only.
+        expect(
+          theme.scaffoldBackgroundColor == AppColors.darkBackground,
+          brightness == Brightness.dark,
+        );
+        expect(
+          theme.cardTheme.color == AppColors.darkCard,
+          brightness == Brightness.dark,
+        );
         expect(theme.useMaterial3, isTrue);
 
         await tester.pumpWidget(
