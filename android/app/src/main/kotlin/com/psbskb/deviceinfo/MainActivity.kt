@@ -1,6 +1,7 @@
 package com.psbskb.deviceinfo
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
@@ -14,10 +15,14 @@ import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     /** The Dart call waiting for the answer to the location permission dialog. */
     private var pendingWifiRequest: MethodChannel.Result? = null
+
+    /** Reads the usage figures off the main thread. */
+    private val usageExecutor = Executors.newSingleThreadExecutor()
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -47,6 +52,48 @@ class MainActivity : FlutterActivity() {
                     "openLocationSettings" -> {
                         startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
                         result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        // See lib/app/modules/home/stores/usage_reader_native.dart.
+        val usageReader = UsageReader(applicationContext)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, USAGE_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "getUsage" -> usageExecutor.execute {
+                        val usage = runCatching { usageReader.read() }
+                        runOnUiThread {
+                            usage.fold(
+                                { result.success(it) },
+                                { result.error("UNAVAILABLE", it.message, null) },
+                            )
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        // See lib/api/screen_time_api.dart.
+        val screenTimeReader = ScreenTimeReader(applicationContext)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SCREEN_TIME_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "status" ->
+                        result.success(if (screenTimeReader.hasAccess()) "granted" else "denied")
+                    "openSettings" -> {
+                        openUsageAccessSettings()
+                        result.success(null)
+                    }
+                    "getToday" -> usageExecutor.execute {
+                        val apps = runCatching {
+                            if (screenTimeReader.hasAccess()) screenTimeReader.today() else emptyList()
+                        }
+                        runOnUiThread {
+                            apps.fold(
+                                { result.success(it) },
+                                { result.error("UNAVAILABLE", it.message, null) },
+                            )
+                        }
                     }
                     else -> result.notImplemented()
                 }
@@ -176,6 +223,27 @@ class MainActivity : FlutterActivity() {
         pendingWifiRequest = null
     }
 
+    /**
+     * Opens the "usage access" switch for this app where Android has a page
+     * for one app, and the list of apps otherwise.
+     */
+    private fun openUsageAccessSettings() {
+        val forApp = Intent(
+            Settings.ACTION_USAGE_ACCESS_SETTINGS,
+            Uri.fromParts("package", packageName, null),
+        )
+        try {
+            startActivity(forApp)
+        } catch (_: ActivityNotFoundException) {
+            startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+        }
+    }
+
+    override fun onDestroy() {
+        usageExecutor.shutdown()
+        super.onDestroy()
+    }
+
     private fun isGranted(permission: String) =
         checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 
@@ -192,6 +260,8 @@ class MainActivity : FlutterActivity() {
     private companion object {
         const val BATTERY_CHANNEL = "com.psbskb.deviceinfo/battery"
         const val CONNECTION_CHANNEL = "com.psbskb.deviceinfo/connection"
+        const val USAGE_CHANNEL = "com.psbskb.deviceinfo/usage"
+        const val SCREEN_TIME_CHANNEL = "com.psbskb.deviceinfo/screen_time"
         const val WIFI_ACCESS_CHANNEL = "com.psbskb.deviceinfo/wifi_access"
         const val WIFI_ACCESS_REQUEST = 4201
     }

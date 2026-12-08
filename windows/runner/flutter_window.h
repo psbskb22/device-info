@@ -8,6 +8,7 @@
 
 #include <memory>
 
+#include "usage_reader.h"
 #include "win32_window.h"
 
 // A window that does nothing but host a Flutter view.
@@ -40,6 +41,13 @@ class FlutterWindow : public Win32Window {
   // connection_reader_native.dart.
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       connection_channel_;
+
+  // Answers getUsage for lib/app/modules/home/stores/
+  // usage_reader_native.dart.
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
+      usage_channel_;
+  // Shared with the threads that do the reading.
+  std::shared_ptr<UsageReader> usage_reader_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

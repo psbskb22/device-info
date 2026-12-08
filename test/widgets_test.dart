@@ -1,5 +1,7 @@
 import 'package:device_info/app/common/widgets/app_widgets/info_widget.dart';
+import 'package:device_info/app/modules/home/infos/usage_info_page.dart';
 import 'package:device_info/app/modules/home/stores/battery_store.dart';
+import 'package:device_info/app/modules/home/stores/usage_store.dart';
 import 'package:device_info/app/modules/home/views/home_view.dart';
 import 'package:device_info/app/theme.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -83,30 +85,153 @@ void main() {
   });
 
   group('InfoTabBar', () {
-    testWidgets('lays out its three labelled tabs without errors', (
+    testWidgets('lays out its four labelled tabs without errors', (
       tester,
     ) async {
       await tester.pumpWidget(
         _host(
           InfoTabBar(
             pages: [
-              for (final name in ['app', 'device', 'network']) Text(name),
+              for (final name in ['app', 'device', 'network', 'usage'])
+                Text(name),
             ],
           ),
           size: const Size(320, 500),
         ),
       );
       expect(tester.takeException(), isNull);
-      expect(find.byType(Tab), findsNWidgets(3));
-      for (final label in ['App', 'Device', 'Network']) {
+      expect(find.byType(Tab), findsNWidgets(4));
+      for (final label in ['App', 'Device', 'Network', 'Usage']) {
         expect(find.text(label), findsOneWidget);
       }
-      expect(find.text('device'), findsOneWidget); // opens on the middle tab
+      expect(find.text('device'), findsOneWidget); // opens on the device tab
 
       await tester.tap(find.text('Network'));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(find.text('network'), findsOneWidget);
+    });
+  });
+
+  group('UsageView', () {
+    const reading = UsageReading(
+      cpuPercent: 37.4,
+      cpuReported: true,
+      cores: 8,
+      gpuPercent: 4.2,
+      memory: MemoryUsage(
+        totalBytes: 16 * 1024 * 1024 * 1024,
+        availableBytes: 4 * 1024 * 1024 * 1024,
+      ),
+      volumes: [
+        VolumeUsage(
+          name: 'C:',
+          totalBytes: 500 * 1024 * 1024 * 1024,
+          freeBytes: 25 * 1024 * 1024 * 1024,
+        ),
+      ],
+      apps: [
+        AppUsage(
+          name: 'chrome',
+          cpuPercent: 12.5,
+          memoryBytes: 2 * 1024 * 1024 * 1024,
+          processCount: 14,
+        ),
+        AppUsage(name: 'explorer', cpuPercent: 0, memoryBytes: 150 << 20),
+      ],
+      allApps: true,
+    );
+
+    // Tall enough that the list builds every card.
+    void useTallView(WidgetTester tester) {
+      tester.view.physicalSize = const Size(800, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+    }
+
+    testWidgets('shows a spinner until there is a reading', (tester) async {
+      await tester.pumpWidget(_host(const UsageView(reading: null)));
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    });
+
+    testWidgets('says so where nothing can be read', (tester) async {
+      await tester.pumpWidget(_host(const UsageView(reading: UsageReading())));
+      expect(find.text('Usage figures are not available here'), findsOneWidget);
+      expect(find.byType(UsageMeter), findsNothing);
+    });
+
+    testWidgets('shows each meter and the busiest apps', (tester) async {
+      useTallView(tester);
+      await tester.pumpWidget(
+        _host(const UsageView(reading: reading), size: const Size(400, 1400)),
+      );
+      expect(tester.takeException(), isNull);
+      expect(find.byType(UsageMeter), findsNWidgets(4));
+      expect(find.text('37%'), findsOneWidget);
+      expect(find.text('8 cores'), findsOneWidget);
+      expect(find.text('4.2%'), findsOneWidget);
+      expect(find.text('75%'), findsOneWidget);
+      expect(find.text('12 GB of 16 GB used'), findsOneWidget);
+      expect(find.text('Storage (C:)'), findsOneWidget);
+      expect(find.text('95%'), findsOneWidget);
+      expect(find.text('475 GB of 500 GB used · 25 GB free'), findsOneWidget);
+
+      expect(find.text('Running apps'), findsOneWidget);
+      expect(find.text('chrome (14)'), findsOneWidget);
+      expect(find.text('13%'), findsOneWidget);
+      expect(find.text('2 GB'), findsOneWidget);
+      expect(find.text('explorer'), findsOneWidget);
+      expect(find.text('150 MB'), findsOneWidget);
+    });
+
+    testWidgets('puts the meters two to a row when wide', (tester) async {
+      useTallView(tester);
+      await tester.pumpWidget(
+        _host(const UsageView(reading: reading), size: const Size(800, 1400)),
+      );
+      expect(tester.takeException(), isNull);
+      final cpu = tester.getRect(find.widgetWithText(UsageMeter, 'CPU'));
+      final gpu = tester.getRect(find.widgetWithText(UsageMeter, 'GPU'));
+      expect(cpu.top, gpu.top);
+      expect(cpu.right, lessThan(gpu.left));
+      expect(cpu.height, gpu.height);
+    });
+
+    testWidgets('explains the gaps on a phone', (tester) async {
+      useTallView(tester);
+      await tester.pumpWidget(
+        _host(
+          const UsageView(
+            reading: UsageReading(
+              cores: 8,
+              cpuFrequencyMhz: 1804,
+              memory: MemoryUsage(totalBytes: 8 << 30, availableBytes: 2 << 30),
+              volumes: [
+                VolumeUsage(totalBytes: 128 << 30, freeBytes: 64 << 30),
+              ],
+              apps: [
+                AppUsage(
+                  name: 'Device Info',
+                  cpuPercent: null,
+                  memoryBytes: 90 << 20,
+                ),
+              ],
+            ),
+          ),
+          size: const Size(360, 1400),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      expect(
+        find.text('8 cores · 1.80 GHz · load is not shared with apps here'),
+        findsOneWidget,
+      );
+      expect(find.text('Not reported by this device'), findsOneWidget);
+      expect(find.text('Storage'), findsOneWidget);
+      expect(find.text('This app'), findsOneWidget);
+      expect(find.text('Device Info'), findsOneWidget);
+      // CPU, GPU and the app's CPU have no figure yet.
+      expect(find.text('--'), findsNWidgets(3));
     });
   });
 

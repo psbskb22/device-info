@@ -2,6 +2,7 @@ import 'package:device_info/app/common/functions/essential_functions/essentail_f
 import 'package:device_info/app/modules/home/infos/application_info_page.dart';
 import 'package:device_info/app/modules/home/infos/device_info_page.dart';
 import 'package:device_info/app/modules/home/infos/network_info_page.dart';
+import 'package:device_info/app/modules/home/infos/usage_info_page.dart';
 import 'package:device_info/app/modules/home/stores/battery_store.dart';
 import 'package:just_di/just_di.dart';
 import 'package:just_signals/just_signals.dart';
@@ -265,29 +266,31 @@ class InfoTabBar extends StatelessWidget {
       ApplicationInfoPage(),
       DeviceInfoPage(),
       NetworkInfoPage(),
+      UsageInfoPage(),
     ],
   });
 
-  /// The app, device and network pages, in tab order (exactly three).
-  /// Tests pass stand-ins.
+  /// The app, device, network and usage pages, in tab order (exactly
+  /// four). Tests pass stand-ins.
   final List<Widget> pages;
 
   static const _tabs = [
     (Icons.apps_rounded, 'App'),
     (Icons.devices_rounded, 'Device'),
     (Icons.wifi_rounded, 'Network'),
+    (Icons.speed_rounded, 'Usage'),
   ];
 
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
       initialIndex: 1,
-      length: 3,
+      length: _tabs.length,
       child: Column(
         children: [
           TabBar(
             tabs: [
-              // Icon above label, so the three fit the narrowest phones.
+              // Icon above label, so the four fit the narrowest phones.
               for (final (icon, label) in _tabs)
                 Tab(icon: Icon(icon), text: label),
             ],

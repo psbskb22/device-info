@@ -45,10 +45,18 @@ class PollingStore<T> {
     }
   }
 
-  void dispose() {
-    _disposed = true;
+  /// Whether the timer is running.
+  bool get isRunning => _timer != null;
+
+  /// Stops reading and keeps the last value. [start] picks it up again.
+  void stop() {
     _timer?.cancel();
     _timer = null;
+  }
+
+  void dispose() {
+    _disposed = true;
+    stop();
     value.dispose();
   }
 }

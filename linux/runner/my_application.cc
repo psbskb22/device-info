@@ -3,12 +3,14 @@
 #include <flutter_linux/flutter_linux.h>
 
 #include "flutter/generated_plugin_registrant.h"
+#include "usage_reader.h"
 
 struct _MyApplication {
   GtkApplication parent_instance;
   char** dart_entrypoint_arguments;
   FlMethodChannel* battery_channel;
   FlMethodChannel* connection_channel;
+  FlMethodChannel* usage_channel;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
@@ -190,6 +192,45 @@ static void connection_method_call_cb(FlMethodChannel* channel,
   }
 }
 
+// Reads the usage on a worker thread; the task's result is the FlValue.
+static void usage_task_thread_cb(GTask* task, gpointer source_object,
+                                 gpointer task_data,
+                                 GCancellable* cancellable) {
+  g_task_return_pointer(task, read_usage(),
+                        reinterpret_cast<GDestroyNotify>(fl_value_unref));
+}
+
+// Back on the main thread: answers the getUsage call the task carries.
+static void usage_task_done_cb(GObject* source_object, GAsyncResult* result,
+                               gpointer user_data) {
+  FlMethodCall* method_call = FL_METHOD_CALL(g_task_get_task_data(G_TASK(result)));
+  g_autoptr(FlValue) usage =
+      static_cast<FlValue*>(g_task_propagate_pointer(G_TASK(result), nullptr));
+  g_autoptr(FlMethodResponse) response =
+      FL_METHOD_RESPONSE(fl_method_success_response_new(usage));
+
+  g_autoptr(GError) error = nullptr;
+  if (!fl_method_call_respond(method_call, response, &error)) {
+    g_warning("Failed to send the usage: %s", error->message);
+  }
+}
+
+// Answers getUsage on the app's usage channel. Reading means a file or more
+// per process, so it happens off the main thread.
+static void usage_method_call_cb(FlMethodChannel* channel,
+                                 FlMethodCall* method_call,
+                                 gpointer user_data) {
+  if (g_strcmp0(fl_method_call_get_name(method_call), "getUsage") != 0) {
+    g_autoptr(FlMethodResponse) response =
+        FL_METHOD_RESPONSE(fl_method_not_implemented_response_new());
+    fl_method_call_respond(method_call, response, nullptr);
+    return;
+  }
+  g_autoptr(GTask) task = g_task_new(nullptr, nullptr, usage_task_done_cb, nullptr);
+  g_task_set_task_data(task, g_object_ref(method_call), g_object_unref);
+  g_task_run_in_thread(task, usage_task_thread_cb);
+}
+
 // Called when first Flutter frame received.
 static void first_frame_cb(MyApplication* self, FlView* view) {
   gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
@@ -248,6 +289,12 @@ static void my_application_activate(GApplication* application) {
   fl_method_channel_set_method_call_handler(
       self->connection_channel, connection_method_call_cb, self, nullptr);
 
+  self->usage_channel = fl_method_channel_new(
+      fl_engine_get_binary_messenger(fl_view_get_engine(view)),
+      "com.psbskb.deviceinfo/usage", FL_METHOD_CODEC(codec));
+  fl_method_channel_set_method_call_handler(
+      self->usage_channel, usage_method_call_cb, self, nullptr);
+
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }
 
@@ -296,6 +343,7 @@ static void my_application_dispose(GObject* object) {
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
   g_clear_object(&self->battery_channel);
   g_clear_object(&self->connection_channel);
+  g_clear_object(&self->usage_channel);
   G_OBJECT_CLASS(my_application_parent_class)->dispose(object);
 }
 

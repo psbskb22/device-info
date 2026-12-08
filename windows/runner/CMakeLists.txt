@@ -10,6 +10,7 @@ add_executable(${BINARY_NAME} WIN32
   "connection_reader.cpp"
   "flutter_window.cpp"
   "main.cpp"
+  "usage_reader.cpp"
   "utils.cpp"
   "win32_window.cpp"
   "${FLUTTER_MANAGED_DIR}/generated_plugin_registrant.cc"
@@ -37,6 +38,8 @@ target_link_libraries(${BINARY_NAME} PRIVATE flutter flutter_wrapper_app)
 target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib")
 # GetBestInterfaceEx and GetIfEntry2, for connection_reader.cpp.
 target_link_libraries(${BINARY_NAME} PRIVATE "iphlpapi.lib")
+# The GPU load counters, for usage_reader.cpp.
+target_link_libraries(${BINARY_NAME} PRIVATE "pdh.lib")
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 
 # Run the Flutter tool portions of the build. This must not be removed.

@@ -22,3 +22,32 @@ String formatInfoValue(Object? value) => switch (value) {
 String formatGigabytes(num gigabytes) => gigabytes == gigabytes.roundToDouble()
     ? '${gigabytes.round()} GB'
     : '${gigabytes.toStringAsFixed(1)} GB';
+
+/// [bytes] in the largest unit that fits, such as "512 MB" or "7.5 GB"
+/// (1 GB = 1024 MB).
+String formatBytes(int bytes) {
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  var value = bytes.toDouble();
+  var unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+  final text = value >= 100 || unit == 0
+      ? value.round().toString()
+      : value.toStringAsFixed(1).replaceFirst(RegExp(r'\.0$'), '');
+  return '$text ${units[unit]}';
+}
+
+/// [percent] (0–100) as "42%"; below 10, to one decimal, as "4.2%".
+String formatPercent(double percent) => percent >= 10 || percent == 0
+    ? '${percent.round()}%'
+    : '${percent.toStringAsFixed(1)}%';
+
+/// [time] as "2 h 14 min", "14 min" or, under a minute, "< 1 min".
+String formatDuration(Duration time) {
+  final hours = time.inHours;
+  final minutes = time.inMinutes.remainder(60);
+  if (hours > 0) return minutes == 0 ? '$hours h' : '$hours h $minutes min';
+  return minutes == 0 ? '< 1 min' : '$minutes min';
+}
